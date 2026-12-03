@@ -38,8 +38,23 @@ jobs:
           name: ultron-capture-apk
           path: app/build/outputs/apk/**/*.apk
 
+      - name: Core engine tests
+        run: |
+          set -o pipefail
+          ./gradlew -p core test --no-daemon --stacktrace 2>&1 | tee core.log
+
+      - name: App unit tests (Robolectric)
+        run: |
+          set -o pipefail
+          ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace 2>&1 | tee app-test.log
+
+      - name: Print Room schema
+        if: always()
+        run: |
+          for f in app/schemas/*/*.json; do [ -f "$f" ] && { echo "SCHEMA_BEGIN $f"; cat "$f"; echo; echo "SCHEMA_END"; }; done || true
+
       - name: Publish prerelease
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && success()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -51,16 +66,6 @@ jobs:
           gh release create "$TAG" dist/*.apk --prerelease --target "$GITHUB_SHA" \
             --title "Ultron Capture (latest build)" \
             --notes "Automated build of ${GITHUB_SHA::7} from ${GITHUB_REF_NAME}. Install ultron-capture-release.apk (signed with the CI debug key unless a release keystore secret is configured)."
-
-      - name: Core engine tests
-        run: |
-          set -o pipefail
-          ./gradlew -p core test --no-daemon --stacktrace 2>&1 | tee core.log
-
-      - name: App unit tests (Robolectric)
-        run: |
-          set -o pipefail
-          ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace 2>&1 | tee app-test.log
 
       - name: Annotate failures
         if: failure()
