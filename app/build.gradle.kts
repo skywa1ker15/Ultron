@@ -126,13 +126,15 @@ dependencies {
 }
 
 // Robolectric's own downloader is flaky on CI runners, so Gradle resolves (and caches) the Android 14 runtime jar instead.
-val robolectricRuntime by configurations.creating
+// (two configurations: one configuration would resolve both versions of the same module to the newest)
+val robolectricAndroid14 by configurations.creating
+val robolectricAndroid15 by configurations.creating
 dependencies {
-    robolectricRuntime("org.robolectric:android-all-instrumented:14-robolectric-10818077-i7")
-    robolectricRuntime("org.robolectric:android-all-instrumented:15-robolectric-12650502-i7")
+    robolectricAndroid14("org.robolectric:android-all-instrumented:14-robolectric-10818077-i7")
+    robolectricAndroid15("org.robolectric:android-all-instrumented:15-robolectric-12650502-i7")
 }
 val robolectricJarsDir = layout.buildDirectory.dir("robolectric-jars")
-val copyRobolectricJars by tasks.registering(Copy::class) { from(robolectricRuntime); into(robolectricJarsDir) }
+val copyRobolectricJars by tasks.registering(Copy::class) { from(robolectricAndroid14); from(robolectricAndroid15); into(robolectricJarsDir) }
 tasks.withType<Test>().configureEach {
     dependsOn(copyRobolectricJars)
     systemProperty("robolectric.offline", "true")
