@@ -30,9 +30,13 @@ Last updated: 2026-12-03
 
 ## Status
 
-- Core: 56 JVM tests passing locally.
-- Relay: 7 tests passing locally.
-- The app compiles in CI (after the fixes in commit 17b30c2). For the current state of app tests and APKs, see the latest CI run.
+The CI run for HEAD is green:
+- core: 56 tests passed;
+- app unit tests (Robolectric): 23 passed;
+- emulator (API 34): instrumented capture-and-search test passed;
+- relay: 7 tests, run locally.
+
+The APK is published to the `capture-latest` release. CI builds and publishes it before running the tests.
 
 ## Outstanding / ideas
 
