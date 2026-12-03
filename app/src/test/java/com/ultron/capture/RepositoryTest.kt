@@ -41,7 +41,7 @@ class RepositoryTest {
         env.repo.ensureSeeded()
         val snap = env.awaitSnapshot { it.categories.isNotEmpty() }
         val tops = snap.topCategories.map { it.name }
-        DefaultTaxonomy.names().forEach { assertTrue("missing $it", it in tops) }
+        DefaultTaxonomy.names.forEach { assertTrue("missing $it", it in tops) }
         assertEquals(tops.size, tops.distinct().size)
     }
 
