@@ -124,3 +124,14 @@ dependencies {
     androidTestImplementation(libs.compose.ui.test.junit4)
     androidTestImplementation(libs.kotlinx.coroutines.test)
 }
+
+// Robolectric's own downloader is flaky on CI runners, so Gradle resolves (and caches) the Android 14 runtime jar instead.
+val robolectricRuntime by configurations.creating
+dependencies { robolectricRuntime("org.robolectric:android-all-instrumented:14-robolectric-10818077-i7") }
+val robolectricJarsDir = layout.buildDirectory.dir("robolectric-jars")
+val copyRobolectricJars by tasks.registering(Copy::class) { from(robolectricRuntime); into(robolectricJarsDir) }
+tasks.withType<Test>().configureEach {
+    dependsOn(copyRobolectricJars)
+    systemProperty("robolectric.offline", "true")
+    systemProperty("robolectric.dependency.dir", robolectricJarsDir.get().asFile.path)
+}
