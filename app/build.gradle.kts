@@ -7,6 +7,7 @@ plugins {
 }
 
 android {
+    sourceSets.getByName("test").assets.srcDir("$projectDir/schemas")
     namespace = "com.ultron.capture"
     compileSdk = 35
 
