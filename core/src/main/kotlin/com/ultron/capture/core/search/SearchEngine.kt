@@ -36,7 +36,7 @@ data class SearchFilters(
     val isEmpty get() = categories.isEmpty() && tags.isEmpty() && types.isEmpty() && fromMillis == null && toMillis == null && !favoritesOnly
 }
 
-enum class SortMode { RELEVANCE, NEWEST, OLDEST, RECENTLY_UPDATED, MOST_REFERENCED }
+enum class SortMode { RELEVANCE, NEWEST, OLDEST, RECENTLY_UPDATED, MOST_REFERENCED, TITLE_AZ, TITLE_ZA }
 
 data class SearchHit(
     val doc: SearchDoc,
@@ -149,6 +149,8 @@ class SearchEngine(docs: List<SearchDoc>) {
         SortMode.OLDEST -> hits.sortedBy { it.doc.createdAt }
         SortMode.RECENTLY_UPDATED -> hits.sortedByDescending { it.doc.updatedAt }
         SortMode.MOST_REFERENCED -> hits.sortedWith(compareByDescending<SearchHit> { it.doc.refCount }.thenByDescending { it.score })
+        SortMode.TITLE_AZ -> hits.sortedBy { it.doc.title.lowercase() }
+        SortMode.TITLE_ZA -> hits.sortedByDescending { it.doc.title.lowercase() }
     }
 
     /** Vectors used by the connection engine; exposed to avoid re-embedding. */

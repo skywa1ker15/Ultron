@@ -19,6 +19,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.floatOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
+import com.ultron.capture.core.text.Coverage
 import java.time.LocalDate
 
 data class RelatedCandidate(val id: Long, val title: String, val summary: String, val tags: List<String>, val category: String?)
@@ -38,6 +39,7 @@ class AiAnalyzer(private val provider: AiProvider, private val local: LocalAnaly
 
     companion object {
         const val MAX_PROMPT_CHARS = 28_000
+        const val ORGANIZE_MAX_CHARS = 5_000
 
         val SYSTEM_PROMPT = """
             You are the organising engine of ULTRON CAPTURE, a personal knowledge vault.
@@ -73,6 +75,7 @@ class AiAnalyzer(private val provider: AiProvider, private val local: LocalAnaly
               "project": "project name if the capture belongs to a named project, else null",
               "related": [{"id": 123, "reason": "why it relates"}],
               "caveats": ["statements that are opinion, speculation or unverified"],
+              "organized_content": "OPTIONAL (only if requested below): the full capture as clean Markdown",
               "confidence": 0.8
             }
         """.trimIndent()
@@ -102,6 +105,11 @@ class AiAnalyzer(private val provider: AiProvider, private val local: LocalAnaly
         appendLine()
         appendLine("Return JSON with exactly this shape:")
         appendLine(SCHEMA)
+        if (text.length <= ORGANIZE_MAX_CHARS) {
+            appendLine("For \"organized_content\": rewrite the WHOLE capture as clean Markdown (headings, lists, code blocks). Keep every fact, number, name, link and command; do not summarise, shorten or add anything.")
+        } else {
+            appendLine("Omit \"organized_content\" (the capture is too long).")
+        }
         appendLine()
         appendLine("<capture>")
         appendLine(clip(text))
@@ -114,7 +122,7 @@ class AiAnalyzer(private val provider: AiProvider, private val local: LocalAnaly
     suspend fun analyze(text: String, ctx: AnalysisContext): Analysis {
         val baseline = local.analyze(text, ctx.today, ctx.categories, ctx.manualTitle)
         val result = provider.chat(
-            ChatRequest(SYSTEM_PROMPT, listOf(ChatMessage(ChatMessage.Role.USER, buildPrompt(text, ctx))), jsonMode = true, maxTokens = 2500, temperature = 0.1),
+            ChatRequest(SYSTEM_PROMPT, listOf(ChatMessage(ChatMessage.Role.USER, buildPrompt(text, ctx))), jsonMode = true, maxTokens = if (text.length <= ORGANIZE_MAX_CHARS) 4500 else 2500, temperature = 0.1),
         )
         val obj = AiJson.extractObject(result.text)
             ?: throw AiException(AiException.Kind.BAD_RESPONSE, "Model did not return a JSON object")
@@ -198,6 +206,8 @@ class AiAnalyzer(private val provider: AiProvider, private val local: LocalAnaly
             projectName = obj.s("project")?.trim()?.takeIf { it.length in 2..60 && !it.equals("null", true) } ?: baseline.projectName,
             relations = relations,
             caveats = obj.list("caveats").map { it.trim() }.filter { it.isNotEmpty() }.take(8),
+            organizedContent = obj.s("organized_content")?.trim()?.takeIf { text.length <= ORGANIZE_MAX_CHARS && Coverage.isFaithful(text, it) } ?: baseline.organizedContent,
+            urls = baseline.urls,
             confidence = ((obj["confidence"] as? JsonPrimitive)?.floatOrNull ?: 0.7f).coerceIn(0f, 1f),
             source = AnalysisSource.AI,
         )

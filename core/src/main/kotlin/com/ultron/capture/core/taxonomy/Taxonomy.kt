@@ -129,7 +129,7 @@ object DefaultTaxonomy {
             ),
         ),
         CategorySpec(
-            "Random Knowledge", kw("fact,facts,interesting,trivia,history,science,did you know,fun,random,space,animal,animals,nature,world,country,planet"),
+            "General Knowledge", kw("general,fact,facts,interesting,trivia,history,science,did you know,fun,random,space,animal,animals,nature,world,country,planet"),
             listOf(
                 SubcategorySpec("Science", kw("science,physics,chemistry,biology,space,planet,universe,atom")),
                 SubcategorySpec("History", kw("history,historical,war,ancient,century,empire")),

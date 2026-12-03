@@ -3,11 +3,13 @@ package com.ultron.capture.core.analysis
 import com.ultron.capture.core.search.ConceptExpander
 import com.ultron.capture.core.taxonomy.CategoryRef
 import com.ultron.capture.core.taxonomy.DefaultTaxonomy
+import com.ultron.capture.core.text.ContentStructurer
 import com.ultron.capture.core.text.Sentences
 import com.ultron.capture.core.text.Stemmer
 import com.ultron.capture.core.text.Stopwords
 import com.ultron.capture.core.text.TextNormalizer
 import com.ultron.capture.core.text.Tokenizer
+import com.ultron.capture.core.text.UrlExtractor
 import java.time.LocalDate
 
 /**
@@ -56,6 +58,8 @@ class LocalAnalyzer(
             importance = importance,
             projectName = project,
             caveats = caveats,
+            organizedContent = ContentStructurer.structure(clean),
+            urls = UrlExtractor.extract(clean),
             confidence = choice.confidence,
             source = AnalysisSource.LOCAL,
         )
@@ -65,6 +69,11 @@ class LocalAnalyzer(
 
     fun generateTitle(text: String, tags: List<String> = emptyList()): String {
         val firstLine = text.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() } ?: return "Untitled capture"
+        if (UrlExtractor.linkShare(text) > 0.8) {
+            val urls = UrlExtractor.extract(text)
+            val host = urls.firstOrNull()?.let(UrlExtractor::host)
+            if (host != null) return "Link: " + host + if (urls.size > 1) " +${urls.size - 1} more" else ""
+        }
         val heading = firstLine.trimStart('#', ' ', '*', '-', '>').trim().trimEnd(':')
         val looksLikeHeading = firstLine.startsWith("#") ||
             (heading.length in 3..70 && !heading.endsWith(".") && text.lines().count { it.isNotBlank() } > 1)
@@ -174,17 +183,24 @@ class LocalAnalyzer(
         if (KnowledgeType.RESEARCH in types.take(2)) scores.merge("Research", 1.0, Double::plus)
         if (KnowledgeType.REFERENCE in types.take(1) && text.length < 300) scores.merge("References", 1.0, Double::plus)
 
+        if (UrlExtractor.linkShare(text) > 0.5) scores.merge("References", 6.0, Double::plus)
+
         // User-created top-level categories match on their name words.
         existing.filter { it.parent == null && DefaultTaxonomy.find(it.name) == null }.forEach { c ->
             val words = Tokenizer.terms(c.name)
             if (words.isNotEmpty()) {
-                val s = words.sumOf { w -> (termCounts[w] ?: 0).toDouble() } * 1.5
+                val s = words.sumOf { w -> (termCounts[w] ?: 0).toDouble() } * 2.5
                 if (s > 0) scores[c.name] = s
             }
         }
 
         val best = scores.maxByOrNull { it.value }
         if (best == null || best.value < 1.0) return CategoryChoice(DefaultTaxonomy.UNCATEGORIZED, null, 0.2f)
+        // Uncertain classifications are not guessed: weak evidence or a near tie stays Uncategorized.
+        val runnerUp = scores.filter { it.key != best.key }.values.maxOrNull() ?: 0.0
+        if (best.value < 2.0 || (best.value < 4.0 && runnerUp > best.value * 0.85)) {
+            return CategoryChoice(DefaultTaxonomy.UNCATEGORIZED, null, 0.3f)
+        }
         val total = scores.values.sum().coerceAtLeast(1.0)
         val confidence = (best.value / total).toFloat().coerceIn(0.2f, 0.95f)
         val sub = chooseSubcategory(best.key, lower, termCounts, existing)

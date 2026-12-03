@@ -76,6 +76,10 @@ data class Analysis(
     val relations: List<SuggestedRelation> = emptyList(),
     /** Statements the analyser flagged as speculation/opinion rather than established fact. */
     val caveats: List<String> = emptyList(),
+    /** Clean Markdown version of the capture (no wording invented or removed). */
+    val organizedContent: String = "",
+    /** http(s) links found in the capture. */
+    val urls: List<String> = emptyList(),
     val confidence: Float = 0.5f,
     val source: AnalysisSource = AnalysisSource.LOCAL,
     val provider: String? = null,

@@ -151,8 +151,13 @@ class LocalAnalyzerTest {
     }
 
     @Test fun userCategoryMatches() {
+        val a = analyzer.analyze("The sourdough starter needs feeding twice a day and the crumb improves with a longer ferment", today, listOf(CategoryRef("Gardening"), CategoryRef("Sourdough")))
+        assertEquals("Sourdough", a.category)
+    }
+
+    @Test fun ambiguousCaptureIsNotGuessed() {
         val a = analyzer.analyze("Fed the sourdough starter and the garden tomatoes need watering", today, listOf(CategoryRef("Gardening"), CategoryRef("Sourdough")))
-        assertTrue(a.category == "Gardening" || a.category == "Sourdough")
+        assertEquals("Uncategorized", a.category)
     }
 
     @Test fun gibberishIsUncategorized() {
