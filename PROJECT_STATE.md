@@ -61,3 +61,7 @@ The APK is published to the `capture-latest` release. Robolectric runtimes (Andr
 - Optional: home-screen widget for capture; voice capture.
 - Not done: Compose UI test for the new Knowledge bulk-selection flow and the export screen (repository-level tests cover the logic). The Visuals map and charts have no automated visual tests.
 - Not done: AI-enhanced duplicate/relationship suggestions beyond the existing on-device engine; the AI organised-content path is covered by core unit tests only (no live provider test).
+
+## Icon + glass UI pass
+- Launcher icon from user's red mask logo (adaptive fg/mono in drawable-nodpi, legacy mipmaps); notification small icon uses ic_launcher_mono.
+- GlassCard: specular top highlight, press spring, highlight glow + sheen sweep; root AuraBackground behind transparent Scaffolds; glass nav bar; ParticleBurst available in Fx.kt (not yet wired to Organise success).
