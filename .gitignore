@@ -12,3 +12,4 @@ captures/
 *.jks
 relay/.env
 __pycache__/
+dist/
