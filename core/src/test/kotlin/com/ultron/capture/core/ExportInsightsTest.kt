@@ -70,7 +70,7 @@ class ExportInsightsTest {
         val today = LocalDate.of(2026, 12, 3)
         val es = listOf(ie(1, today, "Tech", "kotlin", "android"), ie(2, today, "Tech", "kotlin"), ie(3, today.minusDays(2), "Ideas", "android"), ie(4, today.minusDays(40), "Ideas"))
         assertEquals(listOf("Ideas" to 2, "Tech" to 2), Insights.categoryCounts(es))
-        assertEquals("kotlin" to 2, Insights.tagCounts(es)[0])
+        assertEquals("android" to 2, Insights.tagCounts(es)[0])
         val d = Insights.daily(es, today, 7, ZoneOffset.UTC)
         assertEquals(7, d.size); assertEquals(2, d.last().count); assertEquals(1, d[4].count); assertEquals(0, d[0].count)
         assertEquals(4, Insights.cumulative(es, today, 7, ZoneOffset.UTC).last().count)
