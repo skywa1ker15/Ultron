@@ -136,6 +136,10 @@ class UltronViewModel(val container: AppContainer) : ViewModel() {
     fun duplicate(id: Long, onDone: (Long) -> Unit = {}) = launchSafe { repo.duplicateEntry(id).report("Duplicated").onSuccess(onDone) }
 
     // ---- export centre
+    /** Entries chosen for export on the Knowledge tab (scope "selected"). */
+    val exportSelection = MutableStateFlow<Set<Long>>(emptySet())
+    /** Tag picked on the Visuals tab to pre-filter the Knowledge tab. */
+    val knowledgeTag = MutableStateFlow<String?>(null)
     val exportState = MutableStateFlow<ExportUi>(ExportUi.Idle)
     fun buildExport(scope: ExportScope, format: ExportFormat) = viewModelScope.launch {
         exportState.value = ExportUi.Working
@@ -147,6 +151,7 @@ class UltronViewModel(val container: AppContainer) : ViewModel() {
     fun exportShared(file: ExportedFile) = launchSafe { container.exporter.noteShared(file) }
     fun resetExport() { exportState.value = ExportUi.Idle }
 
+    fun clearActivity() = launchSafe { repo.clearActivity(); toast("Activity log cleared") }
     fun setTheme(v: String) = container.settings.setTheme(v)
     fun setMotion(v: String) = container.settings.setMotion(v)
     fun setAccent(v: String) = container.settings.setAccent(v)

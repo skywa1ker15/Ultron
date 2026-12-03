@@ -26,6 +26,10 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Home
@@ -89,6 +93,12 @@ import com.ultron.capture.ui.screens.SettingsScreen
 import com.ultron.capture.ui.screens.StatsScreen
 import com.ultron.capture.ui.screens.TrashScreen
 import com.ultron.capture.ui.screens.VaultScreen
+import com.ultron.capture.ui.screens.ActivityScreen
+import com.ultron.capture.ui.screens.ExportScreen
+import com.ultron.capture.ui.screens.KnowledgeScreen
+import com.ultron.capture.ui.screens.VisualsScreen
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarResult
 import com.ultron.capture.ui.theme.UltronColors
 import com.ultron.capture.ui.theme.UltronTheme
 
@@ -98,10 +108,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val container = (application as UltronApp).container
         setContent {
-            UltronTheme {
-                val vm: UltronViewModel = viewModel(factory = viewModelFactory { initializer { UltronViewModel(container) } })
-                UltronRoot(vm)
-            }
+            val vm: UltronViewModel = viewModel(factory = viewModelFactory { initializer { UltronViewModel(container) } })
+            val st by vm.settings.collectAsState()
+            UltronTheme(st.theme, st.accent, st.motion) { UltronRoot(vm) }
         }
     }
 }
@@ -110,10 +119,10 @@ private data class Tab(val route: String, val label: String, val icon: ImageVect
 
 private val tabs = listOf(
     Tab("home", "Home", Icons.Outlined.Home, Icons.Filled.Home),
-    Tab("vault", "Vault", Icons.Outlined.Inventory2, Icons.Filled.Inventory2),
-    Tab("search", "Search", Icons.Outlined.Search, Icons.Filled.Search),
-    Tab("connections", "Connections", Icons.Outlined.Hub, Icons.Filled.Hub),
-    Tab("assistant", "Assistant", Icons.Outlined.AutoAwesome, Icons.Filled.AutoAwesome),
+    Tab("knowledge", "Knowledge", Icons.Outlined.Inventory2, Icons.Filled.Inventory2),
+    Tab("activity", "Activity", Icons.Outlined.History, Icons.Filled.History),
+    Tab("visuals", "Visuals", Icons.Outlined.Hub, Icons.Filled.Hub),
+    Tab("settings", "Settings", Icons.Outlined.Settings, Icons.Filled.Settings),
 )
 
 fun NavHostController.openEntry(id: Long) = navigate("entry/$id")
@@ -129,12 +138,18 @@ fun UltronRoot(vm: UltronViewModel) {
     val isTab = tabs.any { it.route == route }
 
     LaunchedEffect(Unit) { vm.messages.collect { snackbar.showSnackbar(it) } }
+    LaunchedEffect(Unit) {
+        vm.undoEvents.collect { ev ->
+            snackbar.currentSnackbarData?.dismiss()
+            if (snackbar.showSnackbar(ev.text, ev.label, duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) ev.action()
+        }
+    }
 
     Scaffold(
         containerColor = UltronColors.Black,
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
-            if (route != "assistant" && route != "settings") {
+            if (route != "assistant" && route != "settings" && route != "export/{scope}") {
                 FloatingActionButton(
                     onClick = { showCapture = true },
                     containerColor = UltronColors.Red,
@@ -179,6 +194,12 @@ fun UltronRoot(vm: UltronViewModel) {
             popExitTransition = { fadeOut() + slideOutHorizontally { it / 12 } },
         ) {
             composable("home") { HomeScreen(vm, nav) }
+            composable("knowledge") { KnowledgeScreen(vm, nav) }
+            composable("activity") { ActivityScreen(vm, nav) }
+            composable("visuals") { VisualsScreen(vm, nav) }
+            composable("export/{scope}", arguments = listOf(navArgument("scope") { type = NavType.StringType })) {
+                ExportScreen(vm, nav, it.arguments?.getString("scope") ?: "all")
+            }
             composable("vault") { VaultScreen(vm, nav) }
             composable("search") { SearchScreen(vm, nav) }
             composable("connections") { ConnectionsScreen(vm, nav) }

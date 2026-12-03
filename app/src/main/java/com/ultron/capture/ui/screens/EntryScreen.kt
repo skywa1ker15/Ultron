@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -74,6 +75,9 @@ fun EntryScreen(vm: UltronViewModel, nav: NavHostController, id: Long) {
     var dialog by remember { mutableStateOf<EntryDialog?>(null) }
     var menu by remember { mutableStateOf(false) }
     var showOriginal by remember { mutableStateOf(true) }
+    var showOrganised by remember { mutableStateOf(true) }
+    var confirmMerge by remember { mutableStateOf<Long?>(null) }
+    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
     LaunchedEffect(id) { vm.markViewed(id) }
 
     val e = snap.byId[id]
@@ -99,6 +103,9 @@ fun EntryScreen(vm: UltronViewModel, nav: NavHostController, id: Long) {
             IconButton(onClick = { dialog = EntryDialog.EDIT }, modifier = Modifier.testTag("edit_entry")) { Icon(Icons.Outlined.Edit, "Edit") }
             IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "More") }
             DropdownMenu(menu, { menu = false }) {
+                DropdownMenuItem({ Text(if (e.isArchived) "Unarchive" else "Archive") }, { menu = false; vm.archive(id, !e.isArchived) })
+                DropdownMenuItem({ Text("Duplicate") }, { menu = false; vm.duplicate(id) { nav.openEntry(it) } })
+                DropdownMenuItem({ Text("Export…") }, { menu = false; nav.navigate("export/entry:$id") })
                 DropdownMenuItem({ Text("Move to category…") }, { menu = false; dialog = EntryDialog.MOVE })
                 DropdownMenuItem({ Text("Merge other entries into this…") }, { menu = false; dialog = EntryDialog.MERGE })
                 DropdownMenuItem({ Text("Link to entry…") }, { menu = false; dialog = EntryDialog.LINK })
@@ -137,6 +144,15 @@ fun EntryScreen(vm: UltronViewModel, nav: NavHostController, id: Long) {
                     }
                 }
             }
+            if (e.isArchived) item {
+                GlassCard(padding = 12.dp) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.Archive, null, tint = UltronColors.Silver); Spacer(Modifier.width(8.dp))
+                        Text("Archived — hidden from the library, search and statistics.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                        OutlinedButton(onClick = { vm.archive(id, false) }) { Text("Unarchive") }
+                    }
+                }
+            }
             item { AiPanel(e, onRetry = { vm.reprocess(id) }) }
             duplicate?.let { d ->
                 item {
@@ -145,7 +161,7 @@ fun EntryScreen(vm: UltronViewModel, nav: NavHostController, id: Long) {
                         Text("This looks almost identical to “${d.entry.title}”.", style = MaterialTheme.typography.bodyMedium)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                             TextButton(onClick = { nav.openEntry(d.id) }) { Text("Open") }
-                            OutlinedButton(onClick = { vm.merge(d.id, listOf(id)); nav.popBackStack() }) { Text("Merge into it") }
+                            OutlinedButton(onClick = { confirmMerge = d.id }) { Text("Merge into it") }
                         }
                     }
                 }
@@ -155,6 +171,22 @@ fun EntryScreen(vm: UltronViewModel, nav: NavHostController, id: Long) {
                     SectionTitle("Summary")
                     if (entry.summary.isNotBlank()) Text(entry.summary, style = MaterialTheme.typography.bodyLarge)
                     entry.keyPoints.forEach { Text("•  $it", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp)) }
+                }
+            }
+            if (entry.organizedContent.isNotBlank()) item {
+                GlassCard(padding = 12.dp) {
+                    SectionTitle("Organised content") { TextButton(onClick = { showOrganised = !showOrganised }) { Text(if (showOrganised) "Hide" else "Show") } }
+                    if (showOrganised) SelectionContainer { Text(entry.organizedContent, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("organised_text")) }
+                    Text("Same wording as your original, structured as Markdown. Your original below is never changed.", style = MaterialTheme.typography.bodySmall, color = UltronColors.SilverDim, modifier = Modifier.padding(top = 6.dp))
+                }
+            }
+            if (entry.urls.isNotEmpty()) item {
+                GlassCard(padding = 12.dp) {
+                    SectionTitle("Links")
+                    entry.urls.take(20).forEach { u ->
+                        Text(u, style = MaterialTheme.typography.bodyMedium, color = UltronColors.RedBright, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            modifier = Modifier.fillMaxWidth().clickableRow { runCatching { uriHandler.openUri(u) } }.padding(vertical = 6.dp))
+                    }
                 }
             }
             if (tasks.isNotEmpty()) item {
@@ -220,6 +252,10 @@ fun EntryScreen(vm: UltronViewModel, nav: NavHostController, id: Long) {
         }
     }
 
+    confirmMerge?.let { target ->
+        ConfirmDialog("Merge into the other entry?", "This entry moves to Recently deleted (restorable) and its text, tags and tasks are added to “${snap.byId[target]?.entry?.title.orEmpty()}”. Nothing is merged unless you confirm.", "Merge",
+            { vm.merge(target, listOf(id)); nav.popBackStack() }, { confirmMerge = null })
+    }
     when (dialog) {
         null -> {}
         EntryDialog.EDIT -> EditEntryDialog(e, snap.categories, onSave = { t, s, top, sub, tags -> vm.updateEntry(id, t, s, top, sub, tags) { dialog = null } }, onDismiss = { dialog = null })
@@ -229,7 +265,7 @@ fun EntryScreen(vm: UltronViewModel, nav: NavHostController, id: Long) {
         EntryDialog.LINK -> EntryPickerDialog(snap.entries.filter { it.id != id && links.none { l -> l.first.id == it.id } }, "Link to…", multi = true, confirm = "Link",
             onConfirm = { ids -> ids.forEach { vm.link(id, it) } }, onDismiss = { dialog = null })
         EntryDialog.DELETE -> ConfirmDialog("Move to trash?", "You can restore it from the trash for 30 days.", "Delete",
-            { vm.delete(id); nav.popBackStack() }, { dialog = null }, destructive = true)
+            { vm.deleteWithUndo(id); nav.popBackStack() }, { dialog = null }, destructive = true)
         EntryDialog.ADD_TASK -> AddTaskDialog(onAdd = { text, due -> vm.addTask(id, text, due) }, onDismiss = { dialog = null })
     }
 }

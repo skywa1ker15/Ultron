@@ -21,6 +21,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -99,9 +100,33 @@ fun SettingsScreen(vm: UltronViewModel, nav: NavHostController) {
         vm.setDailyDigest(granted); if (!granted) vm.toast("Notifications permission denied — digest stays off")
     }
 
-    Scaffold(containerColor = UltronColors.Black, topBar = { UltronTopBar("Settings", nav) }) { pad ->
+    Scaffold(containerColor = UltronColors.Black, topBar = { UltronTopBar("Settings", null) }) { pad ->
         LazyColumn(Modifier.padding(pad), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 48.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             busy?.let { b -> item { Column { Text(b, style = MaterialTheme.typography.bodySmall); LinearProgressIndicator(Modifier.fillMaxWidth(), color = UltronColors.Red) } } }
+            item { SectionTitle("Where your text is processed") }
+            item {
+                GlassCard(padding = 12.dp, highlight = settings.providerType != ProviderType.NONE) {
+                    if (settings.providerType == ProviderType.NONE) {
+                        Text("On this device only", style = MaterialTheme.typography.titleMedium, color = UltronColors.Success)
+                        Text("Organising, search and statistics all run locally. No text is sent anywhere.", style = MaterialTheme.typography.bodyMedium, color = UltronColors.TextMuted)
+                    } else {
+                        val host = runCatching { java.net.URI(settings.baseUrl).host }.getOrNull() ?: settings.baseUrl
+                        Text("On-device first, then ${settings.providerType.displayName}", style = MaterialTheme.typography.titleMedium, color = UltronColors.Warning)
+                        Text("Every capture is organised on your device immediately. The text of new captures is also sent to $host for refinement. If that fails, your on-device result stays.", style = MaterialTheme.typography.bodyMedium, color = UltronColors.TextMuted)
+                    }
+                }
+            }
+            item { SectionTitle("Appearance & motion") }
+            item {
+                GlassCard(padding = 12.dp) {
+                    ChoiceRow("Theme", listOf("SYSTEM" to "System", "DARK" to "Dark", "LIGHT" to "Light"), settings.theme) { vm.setTheme(it) }
+                    HorizontalDivider(color = UltronColors.Steel, modifier = Modifier.padding(vertical = 6.dp))
+                    ChoiceRow("Accent", listOf("RED" to "Ultron red", "SILVER" to "Silver", "BLUE" to "Blue"), settings.accent) { vm.setAccent(it) }
+                    HorizontalDivider(color = UltronColors.Steel, modifier = Modifier.padding(vertical = 6.dp))
+                    ChoiceRow("Animations", listOf("SYSTEM" to "Follow system", "FULL" to "Full", "REDUCED" to "Reduced"), settings.motion) { vm.setMotion(it) }
+                    Text("Reduced removes counters, shimmer and background movement. “Follow system” respects Android's remove-animations setting.", style = MaterialTheme.typography.bodySmall, color = UltronColors.TextMuted)
+                }
+            }
             item { SectionTitle("AI provider") }
             item {
                 GlassCard(padding = 12.dp) {
@@ -199,6 +224,24 @@ fun SettingsScreen(vm: UltronViewModel, nav: NavHostController) {
                 }
             }
 
+            item { SectionTitle("Organisation tools") }
+            item {
+                GlassCard(padding = 12.dp) {
+                    DataAction("Manage categories", "Create, rename, reorder, merge and delete categories and subcategories") { nav.navigate("vault") }
+                    DataAction("Needs review", "Entries Ultron was unsure about, and possible duplicates") { nav.navigate("inbox") }
+                    DataAction("Export centre", "Markdown, JSON, TXT, CSV or ZIP — everything, a category or a selection") { nav.navigate("export/all") }
+                }
+            }
+            item { SectionTitle("Storage") }
+            item { StorageCard(vm) }
+            item { SectionTitle("About") }
+            item {
+                GlassCard(padding = 12.dp) {
+                    Text("ULTRON · Knowledge organiser", style = MaterialTheme.typography.titleMedium)
+                    Text("Version ${com.ultron.capture.BuildConfig.VERSION_NAME}. Your data lives in a local database on this device. API keys are encrypted with the Android Keystore and are never logged, backed up or exported.", style = MaterialTheme.typography.bodySmall, color = UltronColors.TextMuted)
+                }
+            }
+
             item { SectionTitle("AI usage log") }
             if (usage.isEmpty()) item { Text("No AI requests yet.", style = MaterialTheme.typography.bodySmall, color = UltronColors.TextMuted) }
             else {
@@ -221,6 +264,35 @@ fun SettingsScreen(vm: UltronViewModel, nav: NavHostController) {
     confirmRestore?.let { uri ->
         ConfirmDialog("Restore this backup?", "Your current vault will be replaced. A safety backup of it is saved first, so nothing is lost.", "Restore",
             { vm.restore(uri) }, { confirmRestore = null }, destructive = true)
+    }
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun ChoiceRow(title: String, options: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit) {
+    Column {
+        Text(title, style = MaterialTheme.typography.bodyLarge)
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            options.forEach { (k, label) -> FilterChip(selected == k, { onSelect(k) }, label = { Text(label) }, colors = chipColors(), modifier = Modifier.testTag("choice_${title}_$k")) }
+        }
+    }
+}
+
+@Composable
+private fun StorageCard(vm: UltronViewModel) {
+    val snap by vm.snapshot.collectAsState()
+    val trash by vm.trash.collectAsState()
+    val ctx = LocalContext.current
+    val sizes = remember(snap.entries.size, snap.archived.size, trash.size) {
+        val db = ctx.getDatabasePath(com.ultron.capture.data.db.UltronDatabase.NAME)
+        val exports = java.io.File(ctx.cacheDir, "exports").listFiles()?.sumOf { it.length() } ?: 0L
+        (if (db.exists()) db.length() else 0L) to exports
+    }
+    fun human(b: Long) = when { b < 1024 -> "$b B"; b < 1048576 -> "%.1f KB".format(b / 1024.0); else -> "%.1f MB".format(b / 1048576.0) }
+    GlassCard(padding = 12.dp) {
+        Text("${snap.entries.size} entries · ${snap.archived.size} archived · ${trash.size} recently deleted", style = MaterialTheme.typography.bodyMedium)
+        Text("Database: ${human(sizes.first)} · Temporary export files: ${human(sizes.second)}", style = MaterialTheme.typography.bodySmall, color = UltronColors.TextMuted)
+        Text("Recently deleted entries are removed for good after 30 days.", style = MaterialTheme.typography.bodySmall, color = UltronColors.TextMuted)
     }
 }
 
