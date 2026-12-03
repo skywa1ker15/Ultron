@@ -23,7 +23,7 @@ data class PortableVault(
 ) {
     companion object {
         const val FORMAT = "ultron-capture-vault"
-        const val VERSION = 1
+        const val VERSION = 2
     }
 }
 
@@ -58,6 +58,9 @@ data class PortableEntry(
     val deletedAt: Long? = null,
     val titleManual: Boolean = false,
     val analysisJson: String? = null,
+    val organizedContent: String = "",
+    val urls: List<String> = emptyList(),
+    val archivedAt: Long? = null,
 )
 
 @Serializable
@@ -95,6 +98,7 @@ object MarkdownExporter {
         appendLine("updated: ${Instant.ofEpochMilli(e.updatedAt)}")
         if (e.favorite) appendLine("favorite: true")
         if (e.projectName != null) appendLine("project: ${yaml(e.projectName)}")
+        if (e.archivedAt != null) appendLine("archived: true")
         appendLine("organised_by: ${e.source.lowercase()}" + (e.model?.let { " ($it)" } ?: ""))
         appendLine("---")
         appendLine()
@@ -112,6 +116,8 @@ object MarkdownExporter {
             relatedTitles.forEach { (id, t) -> appendLine("- [[${slug(t)}-$id|$t]]") }
             appendLine()
         }
+        if (e.organizedContent.isNotBlank()) { appendLine("## Organised"); appendLine(); appendLine(e.organizedContent.trim()); appendLine() }
+        if (e.urls.isNotEmpty()) { appendLine("## Links"); e.urls.forEach { appendLine("- $it") }; appendLine() }
         appendLine("## Original")
         appendLine()
         appendLine(e.originalText)
@@ -123,16 +129,18 @@ object MarkdownExporter {
 object VaultArchive {
     const val VAULT_JSON = "vault.json"
     const val README = "README.txt"
+    const val MANIFEST = "manifest.json"
 
     /**
      * Writes a ZIP containing vault.json (complete, restorable), one Markdown file per entry
      * grouped by category, and optionally a raw SQLite database copy.
      */
-    fun write(out: OutputStream, vault: PortableVault, includeMarkdown: Boolean = true, databaseFile: Pair<String, InputStream>? = null) {
+    fun write(out: OutputStream, vault: PortableVault, includeMarkdown: Boolean = true, databaseFile: Pair<String, InputStream>? = null, scope: String = "everything") {
         ZipOutputStream(out).use { zip ->
             fun put(name: String, bytes: ByteArray) { zip.putNextEntry(ZipEntry(name)); zip.write(bytes); zip.closeEntry() }
             put(VAULT_JSON, VaultCodec.encode(vault).toByteArray())
             put(README, readme(vault).toByteArray())
+            put(MANIFEST, ExportRenderer.manifest(vault, scope).toByteArray())
             if (includeMarkdown) {
                 val cats = vault.categories.associateBy { it.id }
                 val titles = vault.entries.associate { it.id to it.title }
@@ -177,6 +185,7 @@ object VaultArchive {
         Exported: ${v.exportedAt}
         Entries: ${v.entries.size}  Categories: ${v.categories.size}  Links: ${v.links.size}
 
+        manifest.json   Scope, counts and per-category totals for this export.
         vault.json      Complete machine-readable export (format "${PortableVault.FORMAT}" v${PortableVault.VERSION}).
                         Restore it from Settings > Backup & restore.
         markdown/       One Markdown file per entry with YAML front matter (Obsidian-compatible).
@@ -207,4 +216,74 @@ object ImportSplitter {
             title to clipped
         }
     }
+}
+
+/** Renderers for the user-facing export formats. All are pure functions of the stored data. */
+object ExportRenderer {
+    private fun catName(e: PortableEntry, cats: Map<Long, PortableCategory>) =
+        e.categoryId?.let { cats[it]?.name } ?: "Uncategorized"
+
+    /** Restrict a vault to some entries, keeping only categories in use and links between kept entries. */
+    fun subset(v: PortableVault, ids: Set<Long>): PortableVault {
+        val es = v.entries.filter { it.id in ids }
+        val used = es.flatMap { listOfNotNull(it.categoryId, it.subcategoryId) }.toSet()
+        val keepCats = v.categories.filter { it.id in used || (it.parentId != null && it.parentId in used) }
+        return v.copy(entries = es, categories = keepCats, links = v.links.filter { it.fromId in ids && it.toId in ids })
+    }
+
+    fun txt(v: PortableVault): String {
+        val cats = v.categories.associateBy { it.id }
+        return buildString {
+            appendLine("ULTRON export - ${v.entries.size} entries - ${v.exportedAt}")
+            v.entries.forEach { e ->
+                appendLine(); appendLine("=".repeat(60))
+                appendLine(e.title)
+                appendLine("Category: ${catName(e, cats)}" + if (e.tags.isNotEmpty()) "   Tags: ${e.tags.joinToString(", ")}" else "")
+                appendLine("Created: ${Instant.ofEpochMilli(e.createdAt)}   Modified: ${Instant.ofEpochMilli(e.updatedAt)}")
+                appendLine("-".repeat(60))
+                if (e.summary.isNotBlank()) { appendLine(e.summary); appendLine() }
+                appendLine(e.originalText.trim())
+            }
+        }
+    }
+
+    private val csvHeader = listOf("id", "title", "category", "tags", "type", "status", "favorite", "archived", "created", "modified", "summary", "organised_content", "original_text")
+
+    /** RFC 4180 CSV. Cells that a spreadsheet could read as a formula are prefixed with an apostrophe. */
+    fun csv(v: PortableVault): String {
+        val cats = v.categories.associateBy { it.id }
+        fun cell(raw: String): String {
+            var t = raw
+            if (t.isNotEmpty() && (t[0] in "=+@\t\r" || (t[0] == '-' && t.length > 1 && !t[1].isDigit()))) t = "'$t"
+            return if (t.any { it == ',' || it == '"' || it == '\n' || it == '\r' }) "\"" + t.replace("\"", "\"\"") + "\"" else t
+        }
+        return buildString {
+            append(csvHeader.joinToString(",")).append("\r\n")
+            v.entries.forEach { e ->
+                append(listOf(
+                    e.id.toString(), e.title, catName(e, cats), e.tags.joinToString("; "), e.primaryType.lowercase(), e.status.lowercase(),
+                    e.favorite.toString(), (e.archivedAt != null).toString(), Instant.ofEpochMilli(e.createdAt).toString(),
+                    Instant.ofEpochMilli(e.updatedAt).toString(), e.summary, e.organizedContent, e.originalText,
+                ).joinToString(",") { cell(it) }).append("\r\n")
+            }
+        }
+    }
+
+    fun markdown(v: PortableVault): String {
+        val cats = v.categories.associateBy { it.id }
+        val titles = v.entries.associate { it.id to it.title }
+        val rel = v.links.groupBy { it.fromId }
+        return v.entries.joinToString("\n\n---\n\n") { e ->
+            MarkdownExporter.render(e, catName(e, cats), rel[e.id].orEmpty().mapNotNull { l -> titles[l.toId]?.let { l.toId to it } })
+        }
+    }
+
+    fun manifest(v: PortableVault, scope: String): String {
+        val cats = v.categories.associateBy { it.id }
+        val per = v.entries.groupingBy { catName(it, cats) }.eachCount().toSortedMap()
+        return VaultCodec.json.encodeToString(Manifest.serializer(), Manifest(scope = scope, exportedAt = v.exportedAt, entryCount = v.entries.size, perCategory = per))
+    }
+
+    @Serializable
+    data class Manifest(val format: String = PortableVault.FORMAT, val version: Int = PortableVault.VERSION, val scope: String, val exportedAt: String, val entryCount: Int, val perCategory: Map<String, Int>)
 }
