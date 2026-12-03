@@ -31,7 +31,7 @@ class RepositoryTest {
     @Before fun setUp() { env = TestEnv(ctx) }
     @After fun tearDown() = env.close()
 
-    private fun capture(text: String, title: String? = null): Long = runBlocking<Unit> {
+    private fun capture(text: String, title: String? = null): Long = runBlocking {
         val r = env.repo.capture(text, title)
         assertTrue("capture rejected: $r", r is CaptureResult.Saved)
         (r as CaptureResult.Saved).id
