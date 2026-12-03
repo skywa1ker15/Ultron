@@ -142,4 +142,5 @@ private fun Set<String>.toggle(v: String) = if (v in this) this - v else this + 
 private fun sortLabel(m: SortMode) = when (m) {
     SortMode.RELEVANCE -> "Relevance"; SortMode.NEWEST -> "Newest"; SortMode.OLDEST -> "Oldest"
     SortMode.RECENTLY_UPDATED -> "Recently modified"; SortMode.MOST_REFERENCED -> "Most referenced"
+    SortMode.TITLE_AZ -> "Title A–Z"; SortMode.TITLE_ZA -> "Title Z–A"
 }
