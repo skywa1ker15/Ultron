@@ -31,13 +31,13 @@ class RepositoryTest {
     @Before fun setUp() { env = TestEnv(ctx) }
     @After fun tearDown() = env.close()
 
-    private fun capture(text: String, title: String? = null): Long = runBlocking {
+    private fun capture(text: String, title: String? = null): Long = runBlocking<Unit> {
         val r = env.repo.capture(text, title)
         assertTrue("capture rejected: $r", r is CaptureResult.Saved)
         (r as CaptureResult.Saved).id
     }
 
-    @Test fun seedsDefaultTaxonomyOnce() = runBlocking {
+    @Test fun seedsDefaultTaxonomyOnce() = runBlocking<Unit> {
         env.repo.ensureSeeded()
         val snap = env.awaitSnapshot { it.categories.isNotEmpty() }
         val tops = snap.topCategories.map { it.name }
@@ -60,7 +60,7 @@ class RepositoryTest {
         assertEquals("2026-12-20", task.dueDate)
     }
 
-    @Test fun rejectsBlankAndOversizedCaptures() = runBlocking {
+    @Test fun rejectsBlankAndOversizedCaptures() = runBlocking<Unit> {
         assertTrue(env.repo.capture("   \n ") is CaptureResult.Rejected)
         assertTrue(env.repo.capture("x".repeat(1_000_001)) is CaptureResult.Rejected)
     }
@@ -76,7 +76,7 @@ class RepositoryTest {
         assertEquals(EntryStatus.ORGANIZED, env.awaitSnapshot { it.byId[id] != null }.byId.getValue(id).entry.status)
     }
 
-    @Test fun detectsDuplicates() = runBlocking {
+    @Test fun detectsDuplicates() = runBlocking<Unit> {
         val text = "The office Wi-Fi password rotates on the first Monday of every month; ask IT for the new one."
         val first = capture(text)
         env.awaitSnapshot { it.byId[first] != null }
@@ -84,7 +84,7 @@ class RepositoryTest {
         assertEquals(first, second.duplicateOf)
     }
 
-    @Test fun keywordAndSemanticSearch() = runBlocking {
+    @Test fun keywordAndSemanticSearch() = runBlocking<Unit> {
         val gpu = capture("My laptop has an RTX 2050 with 4GB VRAM, so only small models fit.")
         capture("Recipe: roast vegetables at 200C for 35 minutes with olive oil.")
         env.awaitSnapshot { it.entries.size == 2 }
@@ -98,7 +98,7 @@ class RepositoryTest {
         assertTrue(env.repo.search("", SearchFilters(categories = setOf(gpuCat))).all { it.doc.category == gpuCat })
     }
 
-    @Test fun aiProcessingAppliesValidatedResult() = runBlocking {
+    @Test fun aiProcessingAppliesValidatedResult() = runBlocking<Unit> {
         env.enableAi()
         val id = capture("Compared Qwen 2.5 7B and Llama 3.1 8B in Ollama. Need to write up results by 2026-12-04.")
         assertEquals(listOf(id), env.scheduler.enqueued)
@@ -123,7 +123,7 @@ class RepositoryTest {
         assertTrue(env.container.database.usage().recentList(10).any { it.operation == "ANALYZE" && it.success })
     }
 
-    @Test fun aiFailureKeepsOfflineResult() = runBlocking {
+    @Test fun aiFailureKeepsOfflineResult() = runBlocking<Unit> {
         env.enableAi()
         val id = capture("Python list comprehensions are faster than map with lambda in most cases.")
         val before = env.awaitSnapshot { it.byId[id] != null }.byId.getValue(id)
@@ -140,7 +140,7 @@ class RepositoryTest {
         assertFalse(after.entry.aiError!!.contains("test-key"))
     }
 
-    @Test fun garbageAiResponseFailsSafely() = runBlocking {
+    @Test fun garbageAiResponseFailsSafely() = runBlocking<Unit> {
         env.enableAi()
         val id = capture("Meeting notes: budget review moved to Thursday.")
         env.provider.replies = listOf("Sorry, I can't do that.")
@@ -149,7 +149,7 @@ class RepositoryTest {
         assertEquals("Meeting notes: budget review moved to Thursday.", e.entry.originalText)
     }
 
-    @Test fun editMoveFavouriteApprove() = runBlocking {
+    @Test fun editMoveFavouriteApprove() = runBlocking<Unit> {
         val id = capture("Interest rates on savings accounts went up this quarter.")
         val snap = env.awaitSnapshot { it.byId[id] != null }
         val work = snap.topCategories.first { it.name == "Work" }
@@ -163,7 +163,7 @@ class RepositoryTest {
         assertEquals("MANUAL", e.entry.source)
     }
 
-    @Test fun mergeEntriesKeepsAllOriginals() = runBlocking {
+    @Test fun mergeEntriesKeepsAllOriginals() = runBlocking<Unit> {
         val a = capture("Idea: a habit tracker that uses NFC tags on objects.")
         val b = capture("Habit tracker idea follow-up: NFC stickers cost about 30p each.")
         env.awaitSnapshot { it.entries.size == 2 }
@@ -175,7 +175,7 @@ class RepositoryTest {
         assertEquals(a, env.container.database.entries().get(b)!!.mergedIntoId)
     }
 
-    @Test fun trashRestoreAndPurge() = runBlocking {
+    @Test fun trashRestoreAndPurge() = runBlocking<Unit> {
         val id = capture("Temporary note to delete.")
         env.awaitSnapshot { it.byId[id] != null }
         env.repo.softDelete(id)
@@ -187,7 +187,7 @@ class RepositoryTest {
         assertNull(env.container.database.entries().get(id))
     }
 
-    @Test fun categoryManagement() = runBlocking {
+    @Test fun categoryManagement() = runBlocking<Unit> {
         val id = capture("Kubernetes pods restart when liveness probes fail.")
         env.awaitSnapshot { it.byId[id] != null }
         val newId = env.repo.createCategory("Homelab", null).getOrThrow()
@@ -213,7 +213,7 @@ class RepositoryTest {
         assertTrue(env.repo.deleteCategory(unc.id).isFailure)
     }
 
-    @Test fun tasksAndLinks() = runBlocking {
+    @Test fun tasksAndLinks() = runBlocking<Unit> {
         val a = capture("Plan the garden layout for spring.")
         val b = capture("Order seeds for tomatoes and basil.")
         env.awaitSnapshot { it.entries.size == 2 }
@@ -228,7 +228,7 @@ class RepositoryTest {
         env.awaitSnapshot { s -> s.links.none { it.kind == "MANUAL" } }
     }
 
-    @Test fun offlineAssistantCitesVault() = runBlocking {
+    @Test fun offlineAssistantCitesVault() = runBlocking<Unit> {
         val id = capture("My laptop has an RTX 2050 GPU with 4GB of VRAM.")
         env.awaitSnapshot { it.byId[id] != null }
         val answer = env.repo.ask("What graphics card does my laptop have?")
@@ -239,7 +239,7 @@ class RepositoryTest {
         assertTrue(empty.citedIds.isEmpty() || empty.content.isNotBlank())
     }
 
-    @Test fun aiAssistantDropsInventedCitations() = runBlocking {
+    @Test fun aiAssistantDropsInventedCitations() = runBlocking<Unit> {
         val id = capture("Project Falcon: rewrite the billing service in Kotlin by March.")
         env.awaitSnapshot { it.byId[id] != null }
         env.enableAi()

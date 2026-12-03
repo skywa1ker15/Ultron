@@ -21,7 +21,7 @@ import java.util.zip.ZipInputStream
 class BackupTest {
     private val ctx get() = ApplicationProvider.getApplicationContext<Application>()
 
-    @Test fun backupZipRoundTripRestoresEverything() = runBlocking {
+    @Test fun backupZipRoundTripRestoresEverything() = runBlocking<Unit> {
         val source = TestEnv(ctx)
         val texts = listOf(
             "Need to file the tax return by 2027-01-31. Accountant is Jane.",
@@ -52,7 +52,7 @@ class BackupTest {
         source.close(); target.close()
     }
 
-    @Test fun jsonExportNeverContainsApiKeys() = runBlocking {
+    @Test fun jsonExportNeverContainsApiKeys() = runBlocking<Unit> {
         val env = TestEnv(ctx)
         env.enableAi()
         env.repo.capture("A note that should be exported.")

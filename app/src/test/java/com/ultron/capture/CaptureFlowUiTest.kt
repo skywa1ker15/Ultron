@@ -23,7 +23,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /** Drives the real MainActivity UI against an in-memory vault. */
 @RunWith(AndroidJUnit4::class)
-@Config(sdk = [34])
+@Config(sdk = [34], qualifiers = "w411dp-h3000dp")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CaptureFlowUiTest {
     @get:Rule val compose = createEmptyComposeRule()
