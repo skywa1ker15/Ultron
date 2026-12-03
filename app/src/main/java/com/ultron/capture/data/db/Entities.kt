@@ -1,5 +1,6 @@
 package com.ultron.capture.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Fts4
@@ -72,6 +73,23 @@ data class EntryEntity(
     val captureSource: String = "APP",
     val mergedIntoId: Long? = null,
     val duplicateOfId: Long? = null,
+    /** Clean Markdown version of the original (same wording, structured). Empty until organised. */
+    @ColumnInfo(defaultValue = "''") val organizedContent: String = "",
+    @ColumnInfo(defaultValue = "'[]'") val urls: List<String> = emptyList(),
+    /** Non-null while the entry is archived (hidden from the main library, never deleted). */
+    val archivedAt: Long? = null,
+)
+
+/** Append-only record of what Ultron did, shown on the Activity tab. */
+@Entity(tableName = "activity_log", indices = [Index("at")])
+data class ActivityEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val at: Long,
+    /** CAPTURED, ORGANISED, AI_ORGANISED, AI_FAILED, EDITED, MOVED, ARCHIVED, UNARCHIVED, DELETED, RESTORED, DUPLICATED, EXPORTED, MERGED, IMPORTED, BACKUP */
+    val kind: String,
+    val entryId: Long? = null,
+    val title: String = "",
+    val detail: String = "",
 )
 
 @Fts4(contentEntity = EntryEntity::class)

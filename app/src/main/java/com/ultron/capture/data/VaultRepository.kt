@@ -25,6 +25,7 @@ import com.ultron.capture.core.search.Vectors
 import com.ultron.capture.core.taxonomy.CategoryRef
 import com.ultron.capture.core.taxonomy.DefaultTaxonomy
 import com.ultron.capture.core.text.TextNormalizer
+import com.ultron.capture.data.db.ActivityEntity
 import com.ultron.capture.data.db.AiState
 import com.ultron.capture.data.db.CategoryEntity
 import com.ultron.capture.data.db.ChatMessageEntity
@@ -68,6 +69,8 @@ class VaultRepository(
     private val zone: ZoneId = ZoneId.systemDefault()
 
     companion object {
+        /** Local results below this confidence wait in the review inbox instead of being filed silently. */
+        const val REVIEW_CONFIDENCE = 0.4f
         const val MAX_CAPTURE_CHARS = 1_000_000
         const val TRASH_RETENTION_DAYS = 30L
         private const val DAY = 86_400_000L
@@ -89,6 +92,12 @@ class VaultRepository(
     val trash: Flow<List<EntryEntity>> = db.entries().observeTrash()
     val chat = db.chat().observe()
     val usage = db.usage().observeRecent()
+    val activity = db.activity().observeRecent()
+
+    /** Appends to the Activity tab. Never throws: logging must not break the operation it describes. */
+    private suspend fun log(kind: String, entryId: Long?, title: String, detail: String = "") {
+        runCatching { db.activity().insert(ActivityEntity(at = clock(), kind = kind, entryId = entryId, title = title.take(120), detail = detail.take(300))); if (Math.random() < 0.05) db.activity().prune(1000) }
+    }
 
     fun observeEntry(id: Long) = db.entries().observe(id)
     fun observeTasks(id: Long) = db.tasks().observeFor(id)
@@ -138,7 +147,7 @@ class VaultRepository(
                 val id = db.entries().insert(
                     EntryEntity(
                         title = analysis.title, titleManual = title != null, originalText = clean,
-                        status = if (settings.state.value.autoOrganize) EntryStatus.ORGANIZED else EntryStatus.INBOX,
+                        status = if (settings.state.value.autoOrganize && analysis.confidence >= REVIEW_CONFIDENCE) EntryStatus.ORGANIZED else EntryStatus.INBOX,
                         aiState = if (queue) AiState.QUEUED else AiState.NONE,
                         createdAt = now, updatedAt = now, contentHash = TextNormalizer.contentHash(clean), captureSource = captureSource,
                     ),
@@ -148,6 +157,9 @@ class VaultRepository(
             }
         }
         val dup = refreshConnections(id, emptyList())
+        if (dup != null) updateEntryFields(id, touch = false) { it.copy(status = EntryStatus.INBOX) } // duplicates always need a human decision
+        log("CAPTURED", id, analysis.title, "${clean.length} characters via ${captureSource.lowercase()}")
+        log("ORGANISED", id, analysis.title, "On device: ${analysis.category}" + (if (analysis.tags.isNotEmpty()) " · ${analysis.tags.size} tags" else "") + (if (dup != null) " · possible duplicate" else ""))
         if (queue) scheduler.enqueueProcessing(id)
         CaptureResult.Saved(id, dup, queue)
     }
@@ -204,12 +216,14 @@ class VaultRepository(
                 }
             }
             refreshConnections(entryId, analysis.relations.map { it.entryId to it.reason })
+            log("AI_ORGANISED", entryId, analysis.title, "${provider.config.type.name.lowercase()} · ${analysis.category}")
             AiOutcome.Success
         } catch (e: AiException) {
             val retry = e.retryable && attempt + 1 < maxAttempts
             db.entries().get(entryId)?.let {
                 db.entries().update(it.copy(aiState = if (retry) AiState.QUEUED else AiState.FAILED, aiError = e.userMessage(), aiAttempts = it.aiAttempts + 1))
             }
+            if (!retry) log("AI_FAILED", entryId, entry.title, e.userMessage())
             AiOutcome.Failed(e, retry)
         } catch (e: Exception) {
             val wrapped = AiException(AiException.Kind.BAD_RESPONSE, e.message ?: e.javaClass.simpleName)
@@ -270,6 +284,8 @@ class VaultRepository(
                 provider = a.provider,
                 model = a.model,
                 tagsText = a.tags.joinToString(" "),
+                organizedContent = a.organizedContent.ifBlank { entry.organizedContent },
+                urls = a.urls,
             )
             setTagsLocked(entry.id, a.tags)
         }
@@ -364,16 +380,70 @@ class VaultRepository(
                 setTagsLocked(id, cleanTags)
             }
         }
+        log("EDITED", id, t, "Title, summary, category or tags changed")
     }
 
-    suspend fun moveEntry(id: Long, categoryId: Long, subcategoryId: Long?) = updateEntryFields(id) {
-        it.copy(categoryId = categoryId, subcategoryId = subcategoryId, source = AnalysisSource.MANUAL.name, status = EntryStatus.ORGANIZED)
+    suspend fun moveEntry(id: Long, categoryId: Long, subcategoryId: Long?) {
+        updateEntryFields(id) { it.copy(categoryId = categoryId, subcategoryId = subcategoryId, source = AnalysisSource.MANUAL.name, status = EntryStatus.ORGANIZED) }
+        titleOf(id)?.let { log("MOVED", id, it, "Moved to ${db.categories().get(categoryId)?.name ?: "category"}") }
     }
 
     suspend fun setFavorite(id: Long, favorite: Boolean) = updateEntryFields(id, touch = false) { it.copy(favorite = favorite) }
 
-    suspend fun softDelete(id: Long) = updateEntryFields(id) { it.copy(deletedAt = clock()) }
-    suspend fun restore(id: Long) = updateEntryFields(id) { it.copy(deletedAt = null, mergedIntoId = null) }
+    suspend fun softDelete(id: Long) { titleOf(id)?.let { log("DELETED", id, it, "Moved to Recently deleted") }; updateEntryFields(id) { it.copy(deletedAt = clock()) } }
+    suspend fun restore(id: Long) { updateEntryFields(id) { it.copy(deletedAt = null, mergedIntoId = null) }; titleOf(id)?.let { log("RESTORED", id, it) } }
+
+    private suspend fun titleOf(id: Long) = db.entries().get(id)?.title
+
+    // ---- bulk operations (one transaction each; return how many entries changed) ----
+
+    suspend fun softDeleteMany(ids: Collection<Long>): Int = bulk(ids) { it.copy(deletedAt = clock()) }.also { n -> if (n > 0) log("DELETED", null, "$n entries", "Moved to Recently deleted") }
+    suspend fun restoreMany(ids: Collection<Long>): Int = bulk(ids) { it.copy(deletedAt = null, mergedIntoId = null) }.also { n -> if (n > 0) log("RESTORED", null, "$n entries") }
+    suspend fun archiveMany(ids: Collection<Long>, archive: Boolean): Int =
+        bulk(ids) { it.copy(archivedAt = if (archive) clock() else null) }.also { n -> if (n > 0) log(if (archive) "ARCHIVED" else "UNARCHIVED", null, "$n entries") }
+    suspend fun moveMany(ids: Collection<Long>, categoryId: Long, subcategoryId: Long?): Int =
+        bulk(ids) { it.copy(categoryId = categoryId, subcategoryId = subcategoryId, source = AnalysisSource.MANUAL.name, status = EntryStatus.ORGANIZED) }
+            .also { n -> if (n > 0) log("MOVED", null, "$n entries", "Moved to ${db.categories().get(categoryId)?.name ?: "category"}") }
+    suspend fun setFavoriteMany(ids: Collection<Long>, favorite: Boolean): Int = bulk(ids, touch = false) { it.copy(favorite = favorite) }
+
+    private suspend fun bulk(ids: Collection<Long>, touch: Boolean = true, f: (EntryEntity) -> EntryEntity): Int = writeLock.withLock {
+        if (ids.isEmpty()) return@withLock 0
+        db.withTransaction {
+            var n = 0
+            ids.distinct().chunked(500).forEach { chunk ->
+                db.entries().byIds(chunk).forEach { e -> val x = f(e); db.entries().update(if (touch) x.copy(updatedAt = clock()) else x); n++ }
+            }
+            n
+        }
+    }
+
+    suspend fun archive(id: Long, archive: Boolean) {
+        titleOf(id)?.let { log(if (archive) "ARCHIVED" else "UNARCHIVED", id, it) }
+        updateEntryFields(id) { it.copy(archivedAt = if (archive) clock() else null) }
+    }
+
+    /** Creates an independent copy (same text, organisation and tags) without any links or AI state. */
+    suspend fun duplicateEntry(id: Long): Result<Long> = runCatching {
+        val newId = writeLock.withLock {
+            db.withTransaction {
+                val e = db.entries().get(id) ?: error("Entry not found")
+                val now = clock()
+                val copyId = db.entries().insert(e.copy(id = 0, title = ("Copy of " + e.title).take(200), titleManual = true, favorite = false, deletedAt = null, archivedAt = null,
+                    createdAt = now, updatedAt = now, lastViewedAt = null, viewCount = 0, citationCount = 0, aiState = AiState.NONE, aiError = null, aiAttempts = 0,
+                    mergedIntoId = null, duplicateOfId = null, captureSource = "DUPLICATE"))
+                val tags = db.tags().tagNamesFor(id)
+                setTagsLocked(copyId, tags)
+                copyId
+            }
+        }
+        refreshConnections(newId, emptyList())
+        log("DUPLICATED", newId, titleOf(newId).orEmpty(), "Copied from entry #$id")
+        newId
+    }
+
+    suspend fun logExport(detail: String, count: Int) = log("EXPORTED", null, "$count ${if (count == 1) "entry" else "entries"}", detail)
+    suspend fun logBackup(kind: String, detail: String) = log("BACKUP", null, kind, detail)
+    suspend fun clearActivity() = db.activity().clear()
     suspend fun purge(id: Long) = writeLock.withLock { db.entries().delete(id); db.tags().deleteOrphans() }
     suspend fun emptyTrash() = writeLock.withLock { db.entries().emptyTrash().also { db.tags().deleteOrphans() } }
 

@@ -22,6 +22,7 @@ data class EntryUi(
     val categoryName get() = category?.name ?: "Uncategorized"
     val categoryPath get() = listOfNotNull(category?.name ?: "Uncategorized", subcategory?.name).joinToString(" › ")
     val references get() = inbound + entry.citationCount
+    val isArchived get() = entry.archivedAt != null
 
     fun toSearchDoc(maxBody: Int = Int.MAX_VALUE) = SearchDoc(
         id = entry.id,
@@ -54,10 +55,14 @@ class VaultSnapshot(
     private val catById = categories.associateBy { it.id }
     private val openTaskCounts = tasks.filter { !it.done }.groupingBy { it.entryId }.eachCount()
 
-    val entries: List<EntryUi> = rawEntries.map { e ->
+    private val everything: List<EntryUi> = rawEntries.map { e ->
         EntryUi(e, e.categoryId?.let(catById::get), e.subcategoryId?.let(catById::get), tagRows[e.id].orEmpty(), inbound[e.id] ?: 0, openTaskCounts[e.id] ?: 0)
     }
-    val byId: Map<Long, EntryUi> = entries.associateBy { it.id }
+    /** The live library: everything that is neither deleted nor archived. */
+    val entries: List<EntryUi> = everything.filter { it.entry.archivedAt == null }
+    /** Archived entries: kept, but hidden from search, statistics and the graph. */
+    val archived: List<EntryUi> = everything.filter { it.entry.archivedAt != null }.sortedByDescending { it.entry.archivedAt }
+    val byId: Map<Long, EntryUi> = everything.associateBy { it.id }
     val topCategories get() = categories.filter { it.parentId == null }
     fun childrenOf(id: Long) = categories.filter { it.parentId == id }
     fun category(id: Long?) = id?.let(catById::get)

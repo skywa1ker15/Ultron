@@ -71,10 +71,16 @@ data class AppSettings(
     val chatModel: String = "",
     val embeddingModel: String = "",
     val useEmbeddings: Boolean = true,
-    val autoOrganize: Boolean = false,
+    val autoOrganize: Boolean = true,
     val dailyDigest: Boolean = false,
     val aiSemanticSearch: Boolean = true,
     val hasApiKey: Boolean = false,
+    /** SYSTEM, DARK or LIGHT */
+    val theme: String = "SYSTEM",
+    /** SYSTEM (follow the OS), FULL or REDUCED */
+    val motion: String = "SYSTEM",
+    /** RED, SILVER or BLUE */
+    val accent: String = "RED",
 )
 
 class SettingsStore(context: Context, private val secrets: Lazy<SecretStore>) {
@@ -92,10 +98,13 @@ class SettingsStore(context: Context, private val secrets: Lazy<SecretStore>) {
             chatModel = prefs.getString("chat_model_${type.name}", null) ?: type.defaultChatModel,
             embeddingModel = prefs.getString("embed_model_${type.name}", null) ?: (type.defaultEmbeddingModel ?: ""),
             useEmbeddings = prefs.getBoolean("use_embeddings", true),
-            autoOrganize = prefs.getBoolean("auto_organize", false),
+            autoOrganize = prefs.getBoolean("auto_organize", true),
             dailyDigest = prefs.getBoolean("daily_digest", false),
             aiSemanticSearch = prefs.getBoolean("ai_semantic_search", true),
             hasApiKey = prefs.getBoolean("has_key_${type.name}", false),
+            theme = prefs.getString("theme", "SYSTEM") ?: "SYSTEM",
+            motion = prefs.getString("motion", "SYSTEM") ?: "SYSTEM",
+            accent = prefs.getString("accent", "RED") ?: "RED",
         )
     }
 
@@ -133,6 +142,10 @@ class SettingsStore(context: Context, private val secrets: Lazy<SecretStore>) {
         _state.value = read()
     }
 
+    fun setString(name: String, value: String) { prefs.edit().putString(name, value).apply(); _state.value = read() }
+    fun setTheme(v: String) = setString("theme", v)
+    fun setMotion(v: String) = setString("motion", v)
+    fun setAccent(v: String) = setString("accent", v)
     fun setAutoOrganize(v: Boolean) = setFlag("auto_organize", v)
     fun setDailyDigest(v: Boolean) = setFlag("daily_digest", v)
     fun setUseEmbeddings(v: Boolean) = setFlag("use_embeddings", v)

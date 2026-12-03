@@ -68,6 +68,9 @@ interface EntryDao {
     @Query("SELECT * FROM entries WHERE deletedAt IS NOT NULL ORDER BY deletedAt DESC")
     fun observeTrash(): Flow<List<EntryEntity>>
 
+    @Query("SELECT * FROM entries WHERE id IN (:ids)")
+    suspend fun byIds(ids: List<Long>): List<EntryEntity>
+
     @Query("SELECT * FROM entries WHERE id = :id")
     fun observe(id: Long): Flow<EntryEntity?>
 
@@ -131,6 +134,9 @@ interface EntryDao {
 
 @Dao
 interface TagDao {
+    @Query("SELECT t.name FROM entry_tags et JOIN tags t ON t.id = et.tagId WHERE et.entryId = :entryId")
+    suspend fun tagNamesFor(entryId: Long): List<String>
+
     @Query("SELECT et.entryId AS entryId, t.name AS name FROM entry_tags et JOIN tags t ON t.id = et.tagId")
     fun observeEntryTags(): Flow<List<EntryTagName>>
 
@@ -197,12 +203,23 @@ interface UsageDao {
     @Query("DELETE FROM ai_usage WHERE createdAt < :before") suspend fun prune(before: Long)
 }
 
+@Dao
+interface ActivityDao {
+    @Query("SELECT * FROM activity_log ORDER BY at DESC, id DESC LIMIT :limit")
+    fun observeRecent(limit: Int = 300): Flow<List<ActivityEntity>>
+    @Insert suspend fun insert(a: ActivityEntity): Long
+    @Insert suspend fun insertAll(a: List<ActivityEntity>)
+    @Query("DELETE FROM activity_log WHERE id NOT IN (SELECT id FROM activity_log ORDER BY at DESC, id DESC LIMIT :keep)") suspend fun prune(keep: Int)
+    @Query("SELECT COUNT(*) FROM activity_log") suspend fun count(): Int
+    @Query("DELETE FROM activity_log") suspend fun clear()
+}
+
 @Database(
     entities = [
         CategoryEntity::class, EntryEntity::class, EntryFts::class, TagEntity::class, EntryTagCrossRef::class,
-        TaskEntity::class, LinkEntity::class, ChatMessageEntity::class, AiUsageEntity::class,
+        TaskEntity::class, LinkEntity::class, ChatMessageEntity::class, AiUsageEntity::class, ActivityEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -214,14 +231,27 @@ abstract class UltronDatabase : RoomDatabase() {
     abstract fun links(): LinkDao
     abstract fun chat(): ChatDao
     abstract fun usage(): UsageDao
+    abstract fun activity(): ActivityDao
 
     companion object {
         const val NAME = "ultron.db"
 
+        /** v1 -> v2: archive flag, organised content, extracted links, activity log, "General Knowledge" rename. */
+        val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE entries ADD COLUMN organizedContent TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE entries ADD COLUMN urls TEXT NOT NULL DEFAULT '[]'")
+                db.execSQL("ALTER TABLE entries ADD COLUMN archivedAt INTEGER")
+                db.execSQL("CREATE TABLE IF NOT EXISTS activity_log (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, at INTEGER NOT NULL, kind TEXT NOT NULL, entryId INTEGER, title TEXT NOT NULL, detail TEXT NOT NULL)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_activity_log_at ON activity_log (at)")
+                db.execSQL("UPDATE categories SET name = 'General Knowledge' WHERE name = 'Random Knowledge' AND isSystem = 1 AND parentId IS NULL AND NOT EXISTS (SELECT 1 FROM categories c2 WHERE c2.name = 'General Knowledge' AND c2.parentId IS NULL)")
+            }
+        }
+
         fun build(context: Context, inMemory: Boolean = false): UltronDatabase {
             val builder = if (inMemory) Room.inMemoryDatabaseBuilder(context, UltronDatabase::class.java)
             else Room.databaseBuilder(context, UltronDatabase::class.java, NAME)
-            return builder.build()
+            return builder.addMigrations(MIGRATION_1_2).build()
         }
     }
 }
