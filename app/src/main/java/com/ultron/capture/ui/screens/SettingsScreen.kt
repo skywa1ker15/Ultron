@@ -168,18 +168,18 @@ fun SettingsScreen(vm: UltronViewModel, nav: NavHostController) {
             item {
                 GlassCard(padding = 12.dp) {
                     ToggleRow("Organise automatically", "File captures without inbox approval", settings.autoOrganize) { vm.setAutoOrganize(it) }
-                    HorizontalDivider(color = UltronColors.GlassBorder)
+                    HorizontalDivider(color = UltronColors.Steel)
                     ToggleRow("AI embeddings", "Store provider embeddings for better semantic search", settings.useEmbeddings) { vm.setUseEmbeddings(it) }
-                    HorizontalDivider(color = UltronColors.GlassBorder)
+                    HorizontalDivider(color = UltronColors.Steel)
                     ToggleRow("AI query understanding", "Embed search queries with the provider (sends the query text)", settings.aiSemanticSearch) { vm.setAiSemanticSearch(it) }
-                    HorizontalDivider(color = UltronColors.GlassBorder)
+                    HorizontalDivider(color = UltronColors.Steel)
                     ToggleRow("Daily review notification", "A daily digest of due tasks and resurfaced knowledge", settings.dailyDigest) { on ->
                         if (on && Build.VERSION.SDK_INT >= 33 &&
                             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
                         ) notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) else vm.setDailyDigest(on)
                     }
                     if (settings.providerType != ProviderType.NONE) {
-                        HorizontalDivider(color = UltronColors.GlassBorder)
+                        HorizontalDivider(color = UltronColors.Steel)
                         TextButton(onClick = { vm.queueAllForAi() }) { Text("Re-organise all offline entries with AI") }
                     }
                 }

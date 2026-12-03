@@ -295,7 +295,7 @@ class VaultRepository(
 
     private suspend fun setTagsLocked(entryId: Long, tags: List<String>) {
         db.tags().clearFor(entryId)
-        tags.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.distinct().forEach { name ->
+        tags.map { it.trim().trimStart('#').trim().lowercase() }.filter { it.isNotEmpty() }.distinct().forEach { name ->
             val id = db.tags().find(name)?.id ?: db.tags().insert(TagEntity(name = name)).let { if (it > 0) it else db.tags().find(name)!!.id }
             db.tags().link(EntryTagCrossRef(entryId, id))
         }

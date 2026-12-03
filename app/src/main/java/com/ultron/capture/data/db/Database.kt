@@ -192,6 +192,7 @@ interface ChatDao {
 @Dao
 interface UsageDao {
     @Query("SELECT * FROM ai_usage ORDER BY createdAt DESC LIMIT 200") fun observeRecent(): Flow<List<AiUsageEntity>>
+    @Query("SELECT * FROM ai_usage ORDER BY createdAt DESC LIMIT :limit") suspend fun recentList(limit: Int): List<AiUsageEntity>
     @Insert suspend fun insert(u: AiUsageEntity): Long
     @Query("DELETE FROM ai_usage WHERE createdAt < :before") suspend fun prune(before: Long)
 }

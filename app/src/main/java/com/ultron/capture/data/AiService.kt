@@ -53,7 +53,7 @@ class AiService(
             r to (r.inputTokens to r.outputTokens)
         }
         buildString {
-            append("Connected to ${config.type.displayName} (${reply.take(40).trim()})")
+            append("Connected to ${config.type.displayName} (${reply.text.take(40).trim()})")
             if (models.isNotEmpty()) append(" · ${models.size} models available")
         }
     }.recoverCatching { e -> throw if (e is AiException) Exception(e.userMessage()) else e }
