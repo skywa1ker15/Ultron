@@ -46,16 +46,18 @@ Last updated: 2026-12-03 (redesign / upgrade build)
 
 ## Status
 
-The CI run for HEAD is green:
-- core: 56 tests passed;
-- app unit tests (Robolectric): 23 passed;
+CI is green for the redesign (`d30ffdc`):
+- core: 72 tests passed (locally and in CI);
+- app unit tests (Robolectric), including the Room v1→v2 migration, archive/bulk/duplicate/activity, export in every format and review rules: passed;
 - emulator (API 34): instrumented capture-and-search test passed;
-- relay: 7 tests, run locally.
+- build targets compileSdk/targetSdk 36 (Android 16); `android.suppressUnsupportedCompileSdk=36` silences the AGP 8.7 notice.
 
-The APK is published to the `capture-latest` release. CI builds and publishes it before running the tests.
+The APK is published to the `capture-latest` release. Robolectric runtimes (Android 14 and 15) are resolved by Gradle and used offline, because Robolectric's own downloader failed on CI runners. Room schemas v1 and v2 are committed under `app/schemas`. Gradle's build cache restores KSP output without rewriting the schema dir. To regenerate a schema, run `kspDebugKotlin --rerun-tasks --no-build-cache` in CI.
 
 ## Outstanding / ideas
 
 - Verify the emulator job on CI. If it is flaky, keep it non-blocking.
 - Optional: R8 minification for release (rules are in `proguard-rules.pro`; currently off).
 - Optional: home-screen widget for capture; voice capture.
+- Not done: Compose UI test for the new Knowledge bulk-selection flow and the export screen (repository-level tests cover the logic). The Visuals map and charts have no automated visual tests.
+- Not done: AI-enhanced duplicate/relationship suggestions beyond the existing on-device engine; the AI organised-content path is covered by core unit tests only (no live provider test).
