@@ -48,7 +48,7 @@ fun VisualsScreen(vm: UltronViewModel, nav: NavHostController) {
     var tab by rememberSaveable { mutableStateOf(VisualTab.OVERVIEW) }
     val insights = remember(snap) { snap.entries.map { it.toInsight() } }
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text("Visuals") }, colors = TopAppBarDefaults.topAppBarColors(containerColor = UltronColors.Black, titleContentColor = UltronColors.Text))
+        TopAppBar(title = { Text("Visuals") }, colors = TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent, titleContentColor = UltronColors.Text))
         LazyRow(contentPadding = PaddingValues(16.dp, 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(VisualTab.entries.toList()) { t -> FilterChip(tab == t, { tab = t }, label = { Text(t.label) }, colors = chipColors()) }
         }

@@ -111,7 +111,7 @@ fun KnowledgeScreen(vm: UltronViewModel, nav: NavHostController) {
                         }
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = UltronColors.Black, titleContentColor = UltronColors.Text),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent, titleContentColor = UltronColors.Text),
             )
         }
 

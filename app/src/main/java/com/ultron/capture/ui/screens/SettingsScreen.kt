@@ -100,7 +100,7 @@ fun SettingsScreen(vm: UltronViewModel, nav: NavHostController) {
         vm.setDailyDigest(granted); if (!granted) vm.toast("Notifications permission denied — digest stays off")
     }
 
-    Scaffold(containerColor = UltronColors.Black, topBar = { UltronTopBar("Settings", null) }) { pad ->
+    Scaffold(containerColor = androidx.compose.ui.graphics.Color.Transparent, topBar = { UltronTopBar("Settings", null) }) { pad ->
         LazyColumn(Modifier.padding(pad), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 48.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             busy?.let { b -> item { Column { Text(b, style = MaterialTheme.typography.bodySmall); LinearProgressIndicator(Modifier.fillMaxWidth(), color = UltronColors.Red) } } }
             item { SectionTitle("Where your text is processed") }
@@ -319,7 +319,7 @@ private fun DataAction(title: String, desc: String, onClick: () -> Unit) {
 fun StatsScreen(vm: UltronViewModel, nav: NavHostController) {
     val snap by vm.snapshot.collectAsState()
     val s = remember(snap) { vm.stats() }
-    Scaffold(containerColor = UltronColors.Black, topBar = { UltronTopBar("Statistics", nav) }) { pad ->
+    Scaffold(containerColor = androidx.compose.ui.graphics.Color.Transparent, topBar = { UltronTopBar("Statistics", nav) }) { pad ->
         LazyColumn(Modifier.padding(pad), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -45,7 +45,7 @@ fun UltronTopBar(title: String, nav: NavHostController?, actions: @Composable Ro
             }
         },
         actions = actions,
-        colors = TopAppBarDefaults.topAppBarColors(containerColor = UltronColors.Black, titleContentColor = UltronColors.Text),
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent, titleContentColor = UltronColors.Text),
     )
 }
 
@@ -75,7 +75,6 @@ fun HomeScreen(vm: UltronViewModel, nav: NavHostController) {
     val words = remember(text) { if (text.isBlank()) 0 else text.trim().split(Regex("\\s+")).size }
 
     Box(Modifier.fillMaxSize()) {
-        AuraBackground()
         LazyColumn(contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {

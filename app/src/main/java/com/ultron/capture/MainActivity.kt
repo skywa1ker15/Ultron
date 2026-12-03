@@ -1,5 +1,7 @@
 package com.ultron.capture
 
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.layout.Box
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -145,8 +147,10 @@ fun UltronRoot(vm: UltronViewModel) {
         }
     }
 
+    Box(Modifier.fillMaxSize()) {
+    com.ultron.capture.ui.components.AuraBackground()
     Scaffold(
-        containerColor = UltronColors.Black,
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
             if (route != "assistant" && route != "settings" && route != "export/{scope}") {
@@ -160,7 +164,7 @@ fun UltronRoot(vm: UltronViewModel) {
         },
         bottomBar = {
             if (isTab) {
-                NavigationBar(containerColor = UltronColors.Surface, tonalElevation = 0.dp) {
+                NavigationBar(containerColor = UltronColors.Surface.copy(alpha = 0.78f), tonalElevation = 0.dp, modifier = Modifier.drawBehind { drawLine(UltronColors.Steel.copy(alpha = 0.5f), androidx.compose.ui.geometry.Offset(0f, 0f), androidx.compose.ui.geometry.Offset(size.width, 0f), 1f) }) {
                     tabs.forEach { t ->
                         val selected = route == t.route
                         NavigationBarItem(
@@ -218,6 +222,8 @@ fun UltronRoot(vm: UltronViewModel) {
                 CategoryScreen(vm, nav, it.arguments?.getLong("id") ?: 0)
             }
         }
+    }
+
     }
 
     if (showCapture) {

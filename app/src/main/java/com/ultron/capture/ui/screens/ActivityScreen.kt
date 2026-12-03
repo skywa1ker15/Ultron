@@ -66,7 +66,7 @@ fun ActivityScreen(vm: UltronViewModel, nav: NavHostController) {
         TopAppBar(
             title = { Text("Activity") },
             actions = { if (items.isNotEmpty()) IconButton(onClick = { confirmClear = true }) { Icon(Icons.Outlined.DeleteSweep, "Clear activity log") } },
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = UltronColors.Black, titleContentColor = UltronColors.Text),
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent, titleContentColor = UltronColors.Text),
         )
         LazyRow(contentPadding = PaddingValues(16.dp, 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(ActFilter.entries.toList()) { f -> FilterChip(filter == f, { filter = f }, label = { Text(f.label) }, colors = chipColors()) }

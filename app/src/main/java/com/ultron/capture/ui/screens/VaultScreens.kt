@@ -144,7 +144,7 @@ fun VaultScreen(vm: UltronViewModel, nav: NavHostController) {
         snap.entries.forEach { e -> e.entry.categoryId?.let { m.merge(it, 1, Int::plus) }; e.entry.subcategoryId?.let { m.merge(it, 1, Int::plus) } }
         m
     }
-    Scaffold(containerColor = UltronColors.Black, topBar = {
+    Scaffold(containerColor = androidx.compose.ui.graphics.Color.Transparent, topBar = {
         UltronTopBar("Knowledge Vault", null) {
             IconButton(onClick = { dialog = CategoryDialog.AddTop }) { Icon(Icons.Outlined.CreateNewFolder, "New category") }
         }
@@ -225,7 +225,7 @@ fun CategoryScreen(vm: UltronViewModel, nav: NavHostController, id: Long) {
             else e.entry.subcategoryId == id
         }
     }
-    Scaffold(containerColor = UltronColors.Black, topBar = {
+    Scaffold(containerColor = androidx.compose.ui.graphics.Color.Transparent, topBar = {
         UltronTopBar(listOfNotNull(parent?.name, cat.name).joinToString(" › "), nav) {
             CategoryMenu(cat, { dialog = it }, { vm.reorderCategory(cat.id, it) }, if (cat.parentId != null) ({ vm.moveCategory(cat.id, null) }) else null)
         }
@@ -260,7 +260,7 @@ fun InboxScreen(vm: UltronViewModel, nav: NavHostController) {
     val settings by vm.settings.collectAsState()
     var moving by remember { mutableStateOf<EntryUi?>(null) }
     val inbox = remember(snap) { snap.entries.filter { it.entry.status == EntryStatus.INBOX } }
-    Scaffold(containerColor = UltronColors.Black, topBar = {
+    Scaffold(containerColor = androidx.compose.ui.graphics.Color.Transparent, topBar = {
         UltronTopBar("Inbox", nav) {
             if (inbox.isNotEmpty()) TextButton(onClick = { vm.approveAll() }, modifier = Modifier.testTag("approve_all")) {
                 Icon(Icons.Outlined.DoneAll, null); Spacer(Modifier.width(4.dp)); Text("Approve all")
@@ -300,7 +300,7 @@ fun TrashScreen(vm: UltronViewModel, nav: NavHostController) {
     val trash by vm.trash.collectAsState()
     var confirmEmpty by remember { mutableStateOf(false) }
     var purgeId by remember { mutableStateOf<Long?>(null) }
-    Scaffold(containerColor = UltronColors.Black, topBar = {
+    Scaffold(containerColor = androidx.compose.ui.graphics.Color.Transparent, topBar = {
         UltronTopBar("Recently deleted", nav) { if (trash.isNotEmpty()) TextButton(onClick = { confirmEmpty = true }) { Text("Empty") } }
     }) { pad ->
         LazyColumn(Modifier.padding(pad), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 32.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -332,7 +332,7 @@ fun EntryListScreen(vm: UltronViewModel, nav: NavHostController, kind: String) {
     val title = when (kind) {
         "favorites" -> "Favourites"; "tasks" -> "Tasks"; "updated" -> "Recently modified"; "referenced" -> "Most referenced"; else -> "Capture history"
     }
-    Scaffold(containerColor = UltronColors.Black, topBar = { UltronTopBar(title, nav) }) { pad ->
+    Scaffold(containerColor = androidx.compose.ui.graphics.Color.Transparent, topBar = { UltronTopBar(title, nav) }) { pad ->
         if (kind == "tasks") {
             val grouped = remember(snap) { snap.tasks.sortedWith(compareBy({ it.done }, { it.dueDate ?: "9999" })).groupBy { it.entryId } }
             LazyColumn(Modifier.padding(pad), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 96.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

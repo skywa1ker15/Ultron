@@ -86,26 +86,48 @@ fun AnimatedCount(value: Int, style: TextStyle, color: Color = UltronColors.Text
     Text("${progress.toInt().coerceAtMost(maxOf(value, 0))}$suffix", style = style, color = color, maxLines = 1)
 }
 
-/** Slow, subtle drifting glow behind a screen. Drawn once (no movement) when motion is reduced. */
+/** Slow, subtle drifting glow behind every screen. Drawn once (no movement) when motion is reduced. */
 @Composable
 fun AuraBackground(modifier: Modifier = Modifier) {
     val reduced = LocalReducedMotion.current
     val p = if (reduced) 0.3f else {
         val t = rememberInfiniteTransition(label = "aura")
-        val v by t.animateFloat(0f, 1f, infiniteRepeatable(tween(18000, easing = LinearEasing), RepeatMode.Reverse), label = "p")
+        val v by t.animateFloat(0f, 1f, infiniteRepeatable(tween(22000, easing = LinearEasing), RepeatMode.Reverse), label = "p")
+        v
+    }
+    val q = if (reduced) 0.5f else {
+        val t = rememberInfiniteTransition(label = "aura2")
+        val v by t.animateFloat(0f, 1f, infiniteRepeatable(tween(31000, easing = LinearEasing), RepeatMode.Reverse), label = "q")
         v
     }
     Canvas(modifier.fillMaxSize()) {
         val w = size.width; val h = size.height
         drawRect(UltronColors.Black)
-        drawCircle(
-            Brush.radialGradient(listOf(UltronColors.Red.copy(alpha = 0.16f), Color.Transparent), Offset(w * (0.15f + 0.5f * p), h * 0.08f), w * 0.8f),
-            w * 0.8f, Offset(w * (0.15f + 0.5f * p), h * 0.08f),
-        )
-        drawCircle(
-            Brush.radialGradient(listOf(UltronColors.Silver.copy(alpha = 0.07f), Color.Transparent), Offset(w * (0.9f - 0.5f * p), h * 0.55f), w * 0.7f),
-            w * 0.7f, Offset(w * (0.9f - 0.5f * p), h * 0.55f),
-        )
+        fun blob(color: Color, cx: Float, cy: Float, r: Float) = drawCircle(Brush.radialGradient(listOf(color, Color.Transparent), Offset(cx, cy), r), r, Offset(cx, cy))
+        val strong = if (UltronColors.light) 0.10f else 0.20f
+        blob(UltronColors.Red.copy(alpha = strong), w * (0.1f + 0.6f * p), h * (0.06f + 0.10f * q), w * 0.85f)
+        blob(UltronColors.Silver.copy(alpha = if (UltronColors.light) 0.08f else 0.08f), w * (0.95f - 0.6f * p), h * (0.5f + 0.15f * q), w * 0.75f)
+        blob(UltronColors.RedDeep.copy(alpha = if (UltronColors.light) 0.10f else 0.30f), w * (0.2f + 0.4f * q), h * (0.95f - 0.12f * p), w * 0.9f)
+    }
+}
+
+/** A one-shot burst of sparks and a ring, played when [key] changes (e.g. when an entry is organised). */
+@Composable
+fun ParticleBurst(key: Any?, modifier: Modifier = Modifier) {
+    val reduced = LocalReducedMotion.current
+    val t = remember(key) { androidx.compose.animation.core.Animatable(if (reduced) 1f else 0f) }
+    LaunchedEffect(key) { if (!reduced) t.animateTo(1f, tween(1000, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
+    Canvas(modifier) {
+        val v = t.value
+        if (v >= 1f) return@Canvas
+        val c = Offset(size.width / 2, size.height / 2)
+        drawCircle(UltronColors.RedBright.copy(alpha = (1f - v) * 0.8f), size.minDimension * 0.15f + size.maxDimension * 0.5f * v, c, style = Stroke(3f))
+        for (i in 0 until 24) {
+            val ang = i * (2 * Math.PI / 24) + (i % 3) * 0.15
+            val dist = size.minDimension * 0.1f + size.maxDimension * 0.55f * v * (0.55f + 0.45f * ((i * 7) % 5) / 4f)
+            val pt = Offset(c.x + (kotlin.math.cos(ang) * dist).toFloat(), c.y + (kotlin.math.sin(ang) * dist).toFloat())
+            drawCircle((if (i % 2 == 0) UltronColors.RedBright else UltronColors.Silver).copy(alpha = (1f - v)), (3f + (i % 3) * 2f) * (1f - 0.5f * v), pt)
+        }
     }
 }
 

@@ -101,7 +101,7 @@ class DailyDigestWorker(context: Context, params: WorkerParameters) : CoroutineW
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val n = NotificationCompat.Builder(applicationContext, CHANNEL)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_launcher_mono)
             .setContentTitle(title)
             .setContentText(body.lineSequence().firstOrNull())
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))

@@ -95,7 +95,7 @@ fun EntryScreen(vm: UltronViewModel, nav: NavHostController, id: Long) {
     }
     val duplicate = entry.duplicateOfId?.let { snap.byId[it] }
 
-    Scaffold(containerColor = UltronColors.Black, topBar = {
+    Scaffold(containerColor = androidx.compose.ui.graphics.Color.Transparent, topBar = {
         UltronTopBar(e.categoryPath, nav) {
             IconButton(onClick = { vm.setFavorite(id, !entry.favorite) }, modifier = Modifier.testTag("favorite")) {
                 Icon(if (entry.favorite) Icons.Filled.Star else Icons.Outlined.StarOutline, "Favourite", tint = if (entry.favorite) UltronColors.Warning else UltronColors.Silver)

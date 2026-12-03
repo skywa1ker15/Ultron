@@ -1,5 +1,8 @@
 package com.ultron.capture.ui.components
 
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -75,14 +78,49 @@ fun GlassCard(
     padding: Dp = 16.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(20.dp)
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by androidx.compose.animation.core.animateFloatAsState(
+        if (pressed) 0.97f else 1f, androidx.compose.animation.core.spring(dampingRatio = 0.55f, stiffness = 500f), label = "press",
+    )
+    val reduced = com.ultron.capture.ui.theme.LocalReducedMotion.current
+    val sheen = if (highlight && !reduced) {
+        val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "sheen")
+        val v by t.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(4200, easing = androidx.compose.animation.core.LinearEasing)), label = "sheenx")
+        v
+    } else -1f
+    val light = UltronColors.light
     Column(
         modifier
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .drawBehind {
+                if (highlight) {
+                    val r = 20.dp.toPx()
+                    drawRoundRect(
+                        Brush.radialGradient(listOf(UltronColors.Red.copy(alpha = 0.30f), Color.Transparent), center, size.maxDimension * 0.75f),
+                        topLeft = Offset(-28f, -28f), size = androidx.compose.ui.geometry.Size(size.width + 56f, size.height + 56f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(r + 28f),
+                    )
+                }
+            }
             .clip(shape)
-            .background(Brush.verticalGradient(listOf(UltronColors.SurfaceHigh.copy(alpha = 0.92f), UltronColors.Surface.copy(alpha = 0.92f))))
+            .background(Brush.verticalGradient(listOf(UltronColors.SurfaceHigh.copy(alpha = 0.66f), UltronColors.Surface.copy(alpha = 0.52f))))
             .background(UltronColors.GlassFill)
-            .border(BorderStroke(1.dp, if (highlight) Brush.linearGradient(listOf(UltronColors.RedBright, UltronColors.RedDeep)) else UltronColors.GlassBorder), shape)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .drawBehind {
+                // specular highlight along the top edge, like light catching glass
+                drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = if (light) 0.55f else 0.10f), Color.Transparent), endY = size.height * 0.5f))
+                if (sheen >= 0f) {
+                    val x = size.width * (sheen * 1.8f - 0.4f)
+                    drawRect(
+                        Brush.linearGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.11f), Color.Transparent), Offset(x - 120f, 0f), Offset(x + 120f, size.height)),
+                    )
+                }
+            }
+            .border(BorderStroke(1.dp, if (highlight) Brush.linearGradient(listOf(UltronColors.RedBright, UltronColors.RedDeep, UltronColors.RedBright.copy(alpha = 0.5f))) else UltronColors.GlassBorder), shape)
+            .then(
+                if (onClick != null) Modifier.clickable(interactionSource = interaction, indication = null, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+                else Modifier,
+            )
             .padding(padding),
         content = content,
     )
