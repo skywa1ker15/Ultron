@@ -51,6 +51,7 @@ jobs:
       - name: Print Room schema
         if: always()
         run: |
+          ./gradlew :app:kspDebugKotlin --rerun-tasks --no-build-cache --no-daemon -q || true
           for f in app/schemas/*/*.json; do [ -f "$f" ] && { echo "SCHEMA_BEGIN $f"; cat "$f"; echo; echo "SCHEMA_END"; }; done || true
 
       - name: Publish prerelease

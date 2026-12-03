@@ -1,6 +1,6 @@
 # PROJECT_STATE — Ultron Capture
 
-Last updated: 2026-12-03
+Last updated: 2026-12-03 (redesign / upgrade build)
 
 ## Architecture (summary)
 
@@ -13,7 +13,7 @@ Last updated: 2026-12-03
   - the Assistant (RetrievalPlanner, AssistantEngine, OfflineAssistant);
   - Export (VaultCodec, MarkdownExporter, VaultArchive, ImportSplitter) and Resurfacer.
 - **`app/` data layer.**
-  - Room database v1: entries with FTS4, categories, tags, tasks, links, chat, ai_usage.
+  - Room database v2 (migration `MIGRATION_1_2`; v1 schema is committed in `app/schemas`): entries with FTS4, categories, tags, tasks, links, chat, ai_usage and `activity_log`. New entry columns: `organizedContent`, `urls`, `archivedAt`.
   - `VaultRepository` is the single write path, guarded by a mutex and transactions, and exposes a `snapshot` StateFlow.
   - `SettingsStore` uses prefs for settings and `KeystoreSecretStore` for keys.
   - `AiService` tracks usage; `BackupManager` handles backup and restore.
@@ -27,6 +27,22 @@ Last updated: 2026-12-03
 - **API keys** are encrypted with the Android Keystore and never exported. HTTP is allowed only for private/LAN/Tailscale hosts. There is no vendor backend; RELAY mode is optional.
 - **Toolchain.** Kotlin 2.0.21 / KSP 2.0.21-1.0.28 was chosen for Room 2.6.1 compatibility.
 - **Build environment.** The dev container cannot reach `dl.google.com`, and the user declined a network change. Android compilation and tests therefore run only in GitHub Actions (`.github/workflows/android.yml`). Check results with `gh api repos/skywa1ker15/ultron/actions/runs` and the check-run annotations. APKs are published to the `capture-latest` prerelease.
+
+## Redesign (this upgrade)
+
+- **Navigation.** Five tabs: Home, Knowledge, Activity, Visuals, Settings, plus a floating quick-capture button. Pushed screens: entry, inbox ("Needs review"), trash ("Recently deleted"), category manager (`vault` route), connections graph, assistant, advanced search, export centre (`export/{scope}`: `all`, `cat:ID`, `sel`, `entry:ID`).
+- **Organise flow.** `UltronViewModel.organise` → `VaultRepository.capture` saves the original first, then the on-device analysis. It also stores clean Markdown (`organizedContent`, same wording, built by `ContentStructurer`) and extracted links. Low-confidence results (<0.4) and duplicates go to Needs review instead of being filed silently. The input box is only cleared on success. AI refinement still runs afterwards in WorkManager, and an AI rewrite is accepted only if `Coverage.isFaithful` passes (no numbers, links or addresses lost).
+- **Archive** = `archivedAt` set. Archived entries are hidden from the library, search, stats and graph (`VaultSnapshot.archived`). Trash = `deletedAt`, kept 30 days.
+- **Activity log.** `VaultRepository.log(...)` writes to `activity_log`; the Activity tab reads it.
+- **Statistics** come only from stored entries via `core/stats/Insights` and `VaultRepository.stats`. Nothing is hard-coded.
+- **Export.** `core/export`: `ExportRenderer` (TXT, CSV, Markdown, subset, manifest) and `VaultArchive` (ZIP with category folders and a manifest). The app's `ExportService` builds the file in cache, verifies it (existence, size, and for JSON/ZIP a re-parse), and only then offers "Save to device" (SAF) or "Share" (FileProvider). Success is reported only after the copy is verified. CSV cells are neutralised against spreadsheet formula injection.
+- **Theme.** `UltronColors` reads through getters (`light`, `accent`), and `UltronTheme(theme, accent, motion)` re-keys the tree on change. `LocalReducedMotion` disables shimmer, counters and aura movement.
+
+## Testing
+
+- `core/` (JVM): `./gradlew -p core test` locally.
+- App tests need Android SDK: CI only. Check results with `gh api repos/skywa1ker15/ultron/actions/runs` and the check-run annotations.
+- `MigrationAndFeaturesTest` builds a real v1 database from `app/schemas/.../1.json` and lets Room validate the migrated v2 file.
 
 ## Status
 
