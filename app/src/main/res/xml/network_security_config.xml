@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cleartext is permitted at the platform level only so that local models (Ollama, LM Studio)
+     and a self-hosted relay on the LAN can be reached. The app enforces in code
+     (EndpointPolicy) that plain HTTP is used only for private/loopback hosts. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

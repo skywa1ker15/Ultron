@@ -1,0 +1,16 @@
+<resources>
+    <style name="Theme.UltronCapture" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/ultron_black</item>
+        <item name="android:statusBarColor">@color/ultron_black</item>
+        <item name="android:navigationBarColor">@color/ultron_black</item>
+        <item name="android:colorAccent">@color/ultron_red</item>
+    </style>
+    <style name="Theme.UltronCapture.Dialog" parent="android:Theme.Material.Dialog.NoActionBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:colorAccent">@color/ultron_red</item>
+        <item name="android:windowMinWidthMajor">95%</item>
+        <item name="android:windowMinWidthMinor">95%</item>
+    </style>
+</resources>

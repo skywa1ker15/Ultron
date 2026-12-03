@@ -1,0 +1,132 @@
+name: Android build
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Core engine tests
+        run: |
+          set -o pipefail
+          ./gradlew -p core test --no-daemon --stacktrace 2>&1 | tee core.log
+
+      - name: App unit tests (Robolectric)
+        run: |
+          set -o pipefail
+          ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace 2>&1 | tee app-test.log
+
+      - name: Build APKs
+        run: |
+          set -o pipefail
+          ./gradlew :app:assembleDebug :app:assembleRelease --no-daemon --stacktrace 2>&1 | tee assemble.log
+
+      - name: Annotate failures
+        if: failure()
+        run: |
+          for f in core.log app-test.log assemble.log; do
+            [ -f "$f" ] || continue
+            # Kotlin / KSP compiler errors
+            grep -E '^e: ' "$f" | head -40 | while IFS= read -r line; do
+              msg="${line#e: }"; msg="${msg#file://$GITHUB_WORKSPACE/}"
+              echo "::error title=$f::$msg"
+            done
+            grep -E 'FAILED$|What went wrong' -A3 "$f" | head -20 | while IFS= read -r line; do echo "::warning title=$f::$line"; done
+          done
+          # Failed JUnit test cases with their first message line
+          find . -path '*/test-results/*' -name '*.xml' -print0 2>/dev/null | xargs -0 -r python3 - <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          n = 0
+          for p in sys.argv[1:]:
+              for tc in ET.parse(p).getroot().iter('testcase'):
+                  for fail in list(tc.findall('failure')) + list(tc.findall('error')):
+                      if n >= 30: break
+                      msg = (fail.get('message') or fail.text or '').strip().splitlines()
+                      first = msg[0][:300] if msg else ''
+                      print(f"::error title=Test {tc.get('classname')}.{tc.get('name')}::{first}")
+                      n += 1
+          PY
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: |
+            core/build/reports/tests
+            app/build/reports/tests
+            *.log
+          if-no-files-found: ignore
+
+      - name: Upload APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: ultron-capture-apk
+          path: app/build/outputs/apk/**/*.apk
+
+      - name: Publish prerelease
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/release/*.apk dist/ultron-capture-release.apk
+          cp app/build/outputs/apk/debug/*.apk dist/ultron-capture-debug.apk
+          TAG="capture-latest"
+          gh release delete "$TAG" --cleanup-tag --yes 2>/dev/null || true
+          gh release create "$TAG" dist/*.apk --prerelease --target "$GITHUB_SHA" \
+            --title "Ultron Capture (latest build)" \
+            --notes "Automated build of ${GITHUB_SHA::7} from ${GITHUB_REF_NAME}. Install ultron-capture-release.apk (signed with the CI debug key unless a release keystore secret is configured)."
+
+  emulator:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Instrumented tests on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: ./gradlew :app:connectedDebugAndroidTest --no-daemon
+      - name: Upload instrumented reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: instrumented-reports
+          path: app/build/reports/androidTests
+          if-no-files-found: ignore
