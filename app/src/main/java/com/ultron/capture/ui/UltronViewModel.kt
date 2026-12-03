@@ -15,6 +15,9 @@ import com.ultron.capture.core.search.SearchFilters
 import com.ultron.capture.core.search.SearchHit
 import com.ultron.capture.core.search.SortMode
 import com.ultron.capture.data.CaptureResult
+import com.ultron.capture.data.ExportFormat
+import com.ultron.capture.data.ExportScope
+import com.ultron.capture.data.ExportedFile
 import com.ultron.capture.data.VaultSnapshot
 import com.ultron.capture.data.db.CategoryEntity
 import com.ultron.capture.data.db.TaskEntity
@@ -28,12 +31,31 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
+
+/** What the Home organise button is doing. The input is only cleared by the screen on [Done]. */
+sealed interface CaptureStage {
+    data object Idle : CaptureStage
+    data object Organising : CaptureStage
+    data class Done(val id: Long, val title: String, val category: String, val tags: List<String>, val duplicateOf: Long?, val needsReview: Boolean, val aiQueued: Boolean) : CaptureStage
+    data class Failed(val message: String) : CaptureStage
+}
+
+data class UndoEvent(val text: String, val label: String = "Undo", val action: () -> Unit)
+
+sealed interface ExportUi {
+    data object Idle : ExportUi
+    data object Working : ExportUi
+    data class Ready(val file: ExportedFile) : ExportUi
+    data class Saved(val file: ExportedFile, val bytes: Long) : ExportUi
+    data class Failed(val message: String) : ExportUi
+}
 
 data class SearchUiState(val query: String = "", val hits: List<SearchHit> = emptyList(), val searching: Boolean = false)
 
@@ -70,6 +92,64 @@ class UltronViewModel(val container: AppContainer) : ViewModel() {
     // ---------------------------------------------------------------- capture
 
     val capturing = MutableStateFlow(false)
+    val captureStage = MutableStateFlow<CaptureStage>(CaptureStage.Idle)
+    fun resetCapture() { captureStage.value = CaptureStage.Idle }
+
+    /** Saves the original first, organises it on-device, and reports honestly what happened. */
+    fun organise(text: String) = viewModelScope.launch {
+        if (captureStage.value == CaptureStage.Organising) return@launch
+        captureStage.value = CaptureStage.Organising
+        val started = System.currentTimeMillis()
+        val result = try { repo.capture(text, null) } catch (e: Exception) { CaptureResult.Rejected(e.message ?: "Could not save this capture. Your text is still in the box.") }
+        // Let the progress animation be perceived, never hide a fast result for long.
+        val spent = System.currentTimeMillis() - started
+        if (spent < 600) kotlinx.coroutines.delay(600 - spent)
+        captureStage.value = when (result) {
+            is CaptureResult.Saved -> {
+                val e = repo.snapshot.first { s -> s.byId.containsKey(result.id) }.byId.getValue(result.id)
+                CaptureStage.Done(result.id, e.entry.title, e.categoryPath, e.tags, result.duplicateOf, e.entry.status == com.ultron.capture.data.db.EntryStatus.INBOX, result.queuedForAi)
+            }
+            is CaptureResult.Rejected -> CaptureStage.Failed(result.reason)
+        }
+    }
+
+    val activity = repo.activity.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    private val _undo = MutableSharedFlow<UndoEvent>(extraBufferCapacity = 4)
+    val undoEvents = _undo.asSharedFlow()
+
+    fun archive(id: Long, archive: Boolean) = launchSafe {
+        repo.archive(id, archive)
+        if (archive) _undo.tryEmit(UndoEvent("Archived") { launchSafe { repo.archive(id, false) } }) else toast("Moved back to the library")
+    }
+    fun archiveMany(ids: Set<Long>, archive: Boolean) = launchSafe {
+        val n = repo.archiveMany(ids, archive)
+        _undo.tryEmit(UndoEvent(if (archive) "Archived $n" else "Unarchived $n") { launchSafe { repo.archiveMany(ids, !archive) } })
+    }
+    fun deleteWithUndo(id: Long) = launchSafe { repo.softDelete(id); _undo.tryEmit(UndoEvent("Moved to Recently deleted") { launchSafe { repo.restore(id) } }) }
+    fun deleteMany(ids: Set<Long>) = launchSafe {
+        val n = repo.softDeleteMany(ids)
+        _undo.tryEmit(UndoEvent("Deleted $n ${if (n == 1) "entry" else "entries"}") { launchSafe { repo.restoreMany(ids) } })
+    }
+    fun restoreMany(ids: Set<Long>) = launchSafe { toast("Restored ${repo.restoreMany(ids)}") }
+    fun moveMany(ids: Set<Long>, top: CategoryEntity, sub: CategoryEntity?) = launchSafe { toast("Moved ${repo.moveMany(ids, top.id, sub?.id)} to ${top.name}") }
+    fun favoriteMany(ids: Set<Long>, v: Boolean) = launchSafe { repo.setFavoriteMany(ids, v); toast(if (v) "Added to favourites" else "Removed from favourites") }
+    fun duplicate(id: Long, onDone: (Long) -> Unit = {}) = launchSafe { repo.duplicateEntry(id).report("Duplicated").onSuccess(onDone) }
+
+    // ---- export centre
+    val exportState = MutableStateFlow<ExportUi>(ExportUi.Idle)
+    fun buildExport(scope: ExportScope, format: ExportFormat) = viewModelScope.launch {
+        exportState.value = ExportUi.Working
+        exportState.value = container.exporter.build(scope, format).fold({ ExportUi.Ready(it) }, { ExportUi.Failed(it.message ?: "Export failed") })
+    }
+    fun saveExport(file: ExportedFile, dest: Uri) = viewModelScope.launch {
+        exportState.value = container.exporter.saveTo(file, dest).fold({ ExportUi.Saved(file, it) }, { ExportUi.Failed(it.message ?: "Could not save the file") })
+    }
+    fun exportShared(file: ExportedFile) = launchSafe { container.exporter.noteShared(file) }
+    fun resetExport() { exportState.value = ExportUi.Idle }
+
+    fun setTheme(v: String) = container.settings.setTheme(v)
+    fun setMotion(v: String) = container.settings.setMotion(v)
+    fun setAccent(v: String) = container.settings.setAccent(v)
 
     fun capture(text: String, title: String?, onSaved: (Long) -> Unit = {}) = launchSafe {
         capturing.value = true

@@ -31,6 +31,7 @@ class AppContainer(
     val workScheduler = scheduler
     val repository = VaultRepository(database, settings, ai, scheduler, scope)
     val backup = BackupManager(context, database, repository)
+    val exporter = com.ultron.capture.data.ExportService(context, backup, repository)
 }
 
 class UltronApp : Application(), Configuration.Provider {

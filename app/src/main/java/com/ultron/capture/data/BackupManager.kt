@@ -53,6 +53,7 @@ class BackupManager(
                     status = e.status.name, source = e.source, provider = e.provider, model = e.model, importance = e.importance,
                     projectName = e.projectName, favorite = e.favorite, createdAt = e.createdAt, updatedAt = e.updatedAt,
                     deletedAt = e.deletedAt, titleManual = e.titleManual, analysisJson = e.analysisJson,
+                    organizedContent = e.organizedContent, urls = e.urls, archivedAt = e.archivedAt,
                 )
             },
             links = db.links().all().map { PortableLink(it.fromId, it.toId, it.score, it.kind, it.reason) },
@@ -135,6 +136,7 @@ class BackupManager(
                     importance = e.importance, projectName = e.projectName, favorite = e.favorite, createdAt = e.createdAt,
                     updatedAt = e.updatedAt, deletedAt = e.deletedAt, contentHash = TextNormalizer.contentHash(e.originalText),
                     analysisJson = e.analysisJson, captureSource = "RESTORE",
+                    organizedContent = e.organizedContent, urls = e.urls, archivedAt = e.archivedAt,
                 )
             })
             vault.entries.forEach { e ->
