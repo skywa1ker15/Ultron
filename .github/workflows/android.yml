@@ -27,6 +27,31 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      - name: Build APKs
+        run: |
+          set -o pipefail
+          ./gradlew :app:assembleDebug :app:assembleRelease --no-daemon --stacktrace 2>&1 | tee assemble.log
+
+      - name: Upload APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: ultron-capture-apk
+          path: app/build/outputs/apk/**/*.apk
+
+      - name: Publish prerelease
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/release/*.apk dist/ultron-capture-release.apk
+          cp app/build/outputs/apk/debug/*.apk dist/ultron-capture-debug.apk
+          TAG="capture-latest"
+          gh release delete "$TAG" --cleanup-tag --yes 2>/dev/null || true
+          gh release create "$TAG" dist/*.apk --prerelease --target "$GITHUB_SHA" \
+            --title "Ultron Capture (latest build)" \
+            --notes "Automated build of ${GITHUB_SHA::7} from ${GITHUB_REF_NAME}. Install ultron-capture-release.apk (signed with the CI debug key unless a release keystore secret is configured)."
+
       - name: Core engine tests
         run: |
           set -o pipefail
@@ -36,11 +61,6 @@ jobs:
         run: |
           set -o pipefail
           ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace 2>&1 | tee app-test.log
-
-      - name: Build APKs
-        run: |
-          set -o pipefail
-          ./gradlew :app:assembleDebug :app:assembleRelease --no-daemon --stacktrace 2>&1 | tee assemble.log
 
       - name: Annotate failures
         if: failure()
@@ -79,25 +99,6 @@ jobs:
             *.log
           if-no-files-found: ignore
 
-      - name: Upload APKs
-        uses: actions/upload-artifact@v4
-        with:
-          name: ultron-capture-apk
-          path: app/build/outputs/apk/**/*.apk
-
-      - name: Publish prerelease
-        if: github.event_name == 'push'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          mkdir -p dist
-          cp app/build/outputs/apk/release/*.apk dist/ultron-capture-release.apk
-          cp app/build/outputs/apk/debug/*.apk dist/ultron-capture-debug.apk
-          TAG="capture-latest"
-          gh release delete "$TAG" --cleanup-tag --yes 2>/dev/null || true
-          gh release create "$TAG" dist/*.apk --prerelease --target "$GITHUB_SHA" \
-            --title "Ultron Capture (latest build)" \
-            --notes "Automated build of ${GITHUB_SHA::7} from ${GITHUB_REF_NAME}. Install ultron-capture-release.apk (signed with the CI debug key unless a release keystore secret is configured)."
 
   emulator:
     needs: build
