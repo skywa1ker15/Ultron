@@ -1,11 +1,8 @@
 package com.ultron.capture
 
 import android.app.Application
-import androidx.room.testing.MigrationTestHelper
-import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import com.ultron.capture.core.export.VaultArchive
 import com.ultron.capture.data.CaptureResult
 import com.ultron.capture.data.ExportFormat
@@ -14,7 +11,6 @@ import com.ultron.capture.data.db.UltronDatabase
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -24,25 +20,46 @@ import org.robolectric.annotation.Config
 class MigrationAndFeaturesTest {
     private val ctx get() = ApplicationProvider.getApplicationContext<Application>()
 
-    @get:Rule val helper = MigrationTestHelper(InstrumentationRegistry.getInstrumentation(), UltronDatabase::class.java, emptyList(), FrameworkSQLiteOpenHelperFactory())
-
-    @Test fun migration1To2KeepsDataAndAddsColumns() {
-        val v1 = helper.createDatabase("mig.db", 1)
-        v1.execSQL("INSERT INTO categories (id, name, parentId, sortOrder, isSystem, createdAt) VALUES (1, 'Random Knowledge', NULL, 0, 1, 1)")
-        v1.execSQL("INSERT INTO categories (id, name, parentId, sortOrder, isSystem, createdAt) VALUES (2, 'Mine', NULL, 1, 0, 1)")
-        v1.execSQL(
-            "INSERT INTO entries (id, title, titleManual, originalText, summary, keyPoints, categoryId, subcategoryId, primaryType, types, tagsText, status, source, aiState, aiAttempts, importance, favorite, createdAt, updatedAt, viewCount, citationCount, contentHash, captureSource) " +
-                "VALUES (7, 'Old note', 0, 'original words stay', '', '[]', 1, NULL, 'NOTE', '[]', '', 'ORGANIZED', 'LOCAL', 'NONE', 0, 1, 1, 100, 100, 0, 0, 'h', 'APP')",
-        )
-        v1.close()
-        val v2 = helper.runMigrationsAndValidate("mig.db", 2, true, UltronDatabase.MIGRATION_1_2)
-        v2.query("SELECT originalText, organizedContent, urls, archivedAt, favorite FROM entries WHERE id = 7").use {
-            assertTrue(it.moveToFirst())
-            assertEquals("original words stay", it.getString(0)); assertEquals("", it.getString(1)); assertEquals("[]", it.getString(2))
-            assertTrue(it.isNull(3)); assertEquals(1, it.getInt(4))
+    /** Builds a real v1 database from the committed schema export, so the migration runs on genuine v1 structure. */
+    private fun createV1(name: String, data: (android.database.sqlite.SQLiteDatabase) -> Unit) {
+        val schema = java.io.File("schemas/com.ultron.capture.data.db.UltronDatabase/1.json").readText()
+        val db = org.json.JSONObject(schema).getJSONObject("database")
+        val file = ctx.getDatabasePath(name).also { it.parentFile?.mkdirs(); it.delete() }
+        val sql = android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(file, null)
+        sql.execSQL("PRAGMA foreign_keys = OFF")
+        val entities = db.getJSONArray("entities")
+        for (i in 0 until entities.length()) {
+            val e = entities.getJSONObject(i)
+            val table = e.getString("tableName")
+            sql.execSQL(e.getString("createSql").replace("\${TABLE_NAME}", table))
+            e.optJSONArray("indices")?.let { ix -> for (j in 0 until ix.length()) sql.execSQL(ix.getJSONObject(j).getString("createSql").replace("\${TABLE_NAME}", table)) }
+            e.optJSONArray("contentSyncTriggers")?.let { t -> for (j in 0 until t.length()) sql.execSQL(t.getString(j)) }
         }
-        v2.query("SELECT name FROM categories ORDER BY id").use { it.moveToFirst(); assertEquals("General Knowledge", it.getString(0)); it.moveToNext(); assertEquals("Mine", it.getString(0)) }
-        v2.execSQL("INSERT INTO activity_log (at, kind, entryId, title, detail) VALUES (1, 'CAPTURED', 7, 't', 'd')")
+        db.getJSONArray("setupQueries").let { q -> for (i in 0 until q.length()) sql.execSQL(q.getString(i)) }
+        data(sql)
+        sql.version = 1
+        sql.close()
+    }
+
+    @Test fun migration1To2KeepsDataAndAddsColumns() = runBlocking<Unit> {
+        createV1("mig.db") { v1 ->
+            v1.execSQL("INSERT INTO categories (id, name, parentId, sortOrder, isSystem, createdAt) VALUES (1, 'Random Knowledge', NULL, 0, 1, 1)")
+            v1.execSQL("INSERT INTO categories (id, name, parentId, sortOrder, isSystem, createdAt) VALUES (2, 'Mine', NULL, 1, 0, 1)")
+            v1.execSQL(
+                "INSERT INTO entries (id, title, titleManual, originalText, summary, keyPoints, categoryId, subcategoryId, primaryType, types, tagsText, status, source, aiState, aiAttempts, importance, favorite, createdAt, updatedAt, viewCount, citationCount, contentHash, captureSource) " +
+                    "VALUES (7, 'Old note', 0, 'original words stay', '', '[]', 1, NULL, 'NOTE', '[]', '', 'ORGANIZED', 'LOCAL', 'NONE', 0, 1, 1, 100, 100, 0, 0, 'h', 'APP')",
+            )
+        }
+        // Room validates the migrated structure against the v2 schema when it opens the file.
+        val db = androidx.room.Room.databaseBuilder(ctx, UltronDatabase::class.java, "mig.db").addMigrations(UltronDatabase.MIGRATION_1_2).allowMainThreadQueries().build()
+        try {
+            val e = db.entries().get(7)!!
+            assertEquals("original words stay", e.originalText); assertEquals("", e.organizedContent); assertEquals(emptyList<String>(), e.urls)
+            assertNull(e.archivedAt); assertTrue(e.favorite)
+            assertEquals(listOf("General Knowledge", "Mine"), db.categories().all().map { it.name }.sorted())
+            db.activity().insert(com.ultron.capture.data.db.ActivityEntity(at = 1, kind = "CAPTURED", entryId = 7, title = "t"))
+            assertEquals(1, db.activity().count())
+        } finally { db.close() }
     }
 
     @Test fun archiveBulkDuplicateActivityAndOrganisedContent() = runBlocking<Unit> {
