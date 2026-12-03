@@ -219,7 +219,7 @@ fun SettingsScreen(vm: UltronViewModel, nav: NavHostController) {
                     DataAction("Export Markdown", "One .md file per entry, Obsidian-friendly") { mdLauncher.launch("ultron-markdown-$stamp.zip") }
                     DataAction("Restore backup", "From a .zip backup or .json export") { restoreLauncher.launch(arrayOf("application/zip", "application/json", "application/octet-stream")) }
                     DataAction("Bulk import text files", ".txt / .md / .json — notes are split and captured") { importLauncher.launch(arrayOf("text/*", "application/json", "application/octet-stream")) }
-                    DataAction("Trash", "Restore or permanently delete entries") { nav.navigate("trash") }
+                    DataAction("Recently deleted", "Restore or permanently delete entries") { nav.navigate("trash") }
                     DataAction("Statistics", "What your vault contains") { nav.navigate("stats") }
                 }
             }

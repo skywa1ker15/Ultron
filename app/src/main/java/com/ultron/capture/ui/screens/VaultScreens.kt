@@ -159,7 +159,7 @@ fun VaultScreen(vm: UltronViewModel, nav: NavHostController) {
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     QuickTile(Icons.Outlined.Checklist, "Tasks", snap.tasks.count { !it.done }, Modifier.weight(1f)) { nav.navigate("list/tasks") }
-                    QuickTile(Icons.Outlined.DeleteOutline, "Trash", trash.size, Modifier.weight(1f)) { nav.navigate("trash") }
+                    QuickTile(Icons.Outlined.DeleteOutline, "Recently deleted", trash.size, Modifier.weight(1f)) { nav.navigate("trash") }
                 }
             }
             item { SectionTitle("Categories") }
@@ -301,7 +301,7 @@ fun TrashScreen(vm: UltronViewModel, nav: NavHostController) {
     var confirmEmpty by remember { mutableStateOf(false) }
     var purgeId by remember { mutableStateOf<Long?>(null) }
     Scaffold(containerColor = UltronColors.Black, topBar = {
-        UltronTopBar("Trash", nav) { if (trash.isNotEmpty()) TextButton(onClick = { confirmEmpty = true }) { Text("Empty") } }
+        UltronTopBar("Recently deleted", nav) { if (trash.isNotEmpty()) TextButton(onClick = { confirmEmpty = true }) { Text("Empty") } }
     }) { pad ->
         LazyColumn(Modifier.padding(pad), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 32.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item { Text("Deleted entries are kept for 30 days, then removed permanently.", style = MaterialTheme.typography.bodySmall, color = UltronColors.TextMuted) }
