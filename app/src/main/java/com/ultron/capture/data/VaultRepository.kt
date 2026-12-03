@@ -606,7 +606,12 @@ class VaultRepository(
         fun add(list: List<EntryUi>) = list.forEach { if (picked.size < plan.limit + 6) picked.putIfAbsent(it.id, it) }
         if (plan.categoryHints.isNotEmpty()) add(snap.entries.filter { e -> plan.categoryHints.any { it.equals(e.category?.name, true) || it.equals(e.subcategory?.name, true) } }.sortedByDescending { it.entry.updatedAt })
         if (plan.typeHints.isNotEmpty()) add(snap.entries.filter { e -> plan.typeHints.any { it == e.entry.primaryType || it in e.entry.types } }.sortedByDescending { it.entry.createdAt })
-        if (plan.intent == Intent.PROJECTS) add(snap.entries.filter { it.entry.projectName != null }.sortedByDescending { it.entry.updatedAt })
+        if (plan.intent == Intent.PROJECTS) {
+            add(snap.entries.filter { it.entry.projectName != null }.sortedByDescending { it.entry.updatedAt })
+            add(snap.entries.filter { e ->
+                e.category?.name == DefaultTaxonomy.PROJECTS || Regex("""\bproject\b""", RegexOption.IGNORE_CASE).containsMatchIn(e.entry.title + " " + e.entry.originalText.take(2000))
+            }.sortedByDescending { it.entry.updatedAt })
+        }
         if (plan.intent == Intent.TASKS && plan.searchQuery.isBlank()) add(snap.entries.filter { it.openTasks > 0 }.sortedByDescending { it.entry.importance })
         if (plan.searchQuery.isNotBlank()) add(search(plan.searchQuery, limit = plan.limit).mapNotNull { snap.byId[it.doc.id] })
         if (picked.isEmpty() && plan.intent == Intent.GENERAL) add(search(q, limit = plan.limit).mapNotNull { snap.byId[it.doc.id] })

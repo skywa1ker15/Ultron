@@ -75,16 +75,15 @@ jobs:
             grep -E 'FAILED$|What went wrong' -A3 "$f" | head -20 | while IFS= read -r line; do echo "::warning title=$f::$line"; done
           done
           # Failed JUnit test cases with their first message line
-          find . -path '*/test-results/*' -name '*.xml' -print0 2>/dev/null | xargs -0 -r python3 - <<'PY'
-          import sys, xml.etree.ElementTree as ET
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
           n = 0
-          for p in sys.argv[1:]:
+          for p in glob.glob('**/test-results/**/*.xml', recursive=True):
               for tc in ET.parse(p).getroot().iter('testcase'):
                   for fail in list(tc.findall('failure')) + list(tc.findall('error')):
                       if n >= 30: break
-                      msg = (fail.get('message') or fail.text or '').strip().splitlines()
-                      first = msg[0][:300] if msg else ''
-                      print(f"::error title=Test {tc.get('classname')}.{tc.get('name')}::{first}")
+                      msg = (fail.get('message') or fail.text or '').strip().replace('\n', ' ')[:400]
+                      print(f"::error title=Test {tc.get('classname')}.{tc.get('name')}::{msg}")
                       n += 1
           PY
 

@@ -18,7 +18,10 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import android.os.Looper
+import java.time.Duration
 import org.robolectric.annotation.GraphicsMode
 
 /** Drives the real MainActivity UI against an in-memory vault. */
@@ -39,13 +42,25 @@ class CaptureFlowUiTest {
 
     @After fun tearDown() { scenario?.close(); env.close() }
 
-    private fun waitForText(text: String) = compose.waitUntil(10_000) { compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
+    /** Polls [condition] while advancing Robolectric's paused main-looper clock, so debounces and delays run. */
+    private fun waitFor(timeoutMs: Long = 10_000, condition: () -> Boolean) {
+        val end = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < end) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+            compose.waitForIdle()
+            if (condition()) return
+            Thread.sleep(20)
+        }
+        throw AssertionError("Condition not met within $timeoutMs ms")
+    }
+
+    private fun waitForText(text: String) = waitFor { compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
 
     @Test fun captureFromHomeAppearsInHistoryAndCanBeApproved() {
         val note = "My laptop has an RTX 2050 graphics card with 4GB VRAM"
         compose.onNodeWithTag("capture_text").performTextInput(note)
         compose.onNodeWithTag("capture_submit").performClick()
-        compose.waitUntil(10_000) { env.repo.snapshot.value.entries.size == 1 }
+        waitFor { env.repo.snapshot.value.entries.size == 1 }
         val entry = env.repo.snapshot.value.entries.single()
         assertEquals(note, entry.entry.originalText)
         waitForText(entry.entry.title)
@@ -54,14 +69,14 @@ class CaptureFlowUiTest {
         compose.onNodeWithTag("open_settings").assertIsDisplayed()
         compose.onNodeWithText("awaiting your review", substring = true).performClick()
         compose.onNodeWithTag("approve_${entry.id}").performClick()
-        compose.waitUntil(10_000) { env.repo.snapshot.value.entries.single().entry.status == EntryStatus.ORGANIZED }
+        waitFor { env.repo.snapshot.value.entries.single().entry.status == EntryStatus.ORGANIZED }
     }
 
     @Test fun quickCaptureSheetAndSemanticSearch() {
         compose.onNodeWithTag("fab_capture").performClick()
         compose.onNodeWithTag("quick_capture_text").performTextInput("Upgraded the laptop GPU drivers for the RTX 2050")
         compose.onNodeWithTag("quick_capture_submit").performClick()
-        compose.waitUntil(10_000) { env.repo.snapshot.value.entries.size == 1 }
+        waitFor { env.repo.snapshot.value.entries.size == 1 }
         val id = env.repo.snapshot.value.entries.single().id
         compose.onNodeWithTag("entry_title").assertIsDisplayed()
         compose.onNodeWithTag("original_text").assertIsDisplayed()
@@ -69,7 +84,7 @@ class CaptureFlowUiTest {
         compose.runOnUiThread { scenario!!.onActivity { it.onBackPressedDispatcher.onBackPressed() } }
         compose.onNodeWithTag("tab_search").performClick()
         compose.onNodeWithTag("search_field").performTextInput("graphics card")
-        compose.waitUntil(10_000) { compose.onAllNodesWithTag("result_$id").fetchSemanticsNodes().isNotEmpty() }
+        waitFor { compose.onAllNodesWithTag("result_$id").fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test fun allTabsRender() {
