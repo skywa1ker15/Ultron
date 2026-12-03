@@ -44,7 +44,9 @@ class BackupTest {
         val vault = VaultArchive.readVault(ByteArrayInputStream(zip))
         val target = TestEnv(ctx)
         target.container.backup.restore(vault)
-        val snap = target.awaitSnapshot { it.entries.size == 3 }
+        val snap = target.awaitSnapshot { s ->
+            s.entries.size == 3 && s.links.isNotEmpty() && s.entries.all { it.entry.categoryId == null || it.category != null }
+        }
         assertEquals(texts.toSet(), snap.entries.map { it.entry.originalText }.toSet())
         assertTrue(snap.entries.single { it.entry.originalText == texts[1] }.entry.favorite)
         assertEquals("Side Projects", snap.entries.single { it.entry.originalText == texts[2] }.categoryName)
