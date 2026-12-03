@@ -25,7 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -112,10 +112,9 @@ fun AuraBackground(modifier: Modifier = Modifier) {
 /** Area/line chart over [values]; draws itself in from the left. */
 @Composable
 fun LineChart(values: List<Int>, modifier: Modifier = Modifier, color: Color = UltronColors.RedBright, description: String = "Growth chart") {
-    val draw by animateFloatAsState(1f, tween(motionMs(1100)), label = "line")
-    val start = remember(values) { mutableFloatStateOf(if (LocalReducedMotion.current) 1f else 0f) }
-    LaunchedEffect(values) { start.floatValue = 1f }
-    val progress by animateFloatAsState(start.floatValue * draw, tween(motionMs(1100)), label = "lineprogress")
+    var play by remember(values) { mutableStateOf(false) }
+    LaunchedEffect(values) { play = true }
+    val progress by animateFloatAsState(if (play) 1f else 0f, tween(motionMs(1100)), label = "lineprogress")
     val muted = UltronColors.Steel
     Canvas(modifier.height(120.dp).fillMaxWidth().semantics { contentDescription = description }) {
         if (values.size < 2) return@Canvas

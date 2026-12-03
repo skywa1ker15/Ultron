@@ -52,7 +52,7 @@ class CaptureInstrumentedTest {
         val entry = container.repository.snapshot.value.entries.single()
         assertEquals(note, entry.entry.originalText)
 
-        compose.onNodeWithTag("tab_search").performClick()
+        compose.onNodeWithTag("tab_knowledge").performClick()
         compose.onNodeWithTag("search_field").performTextInput("laptop graphics card")
         compose.waitUntil(15_000) { compose.onAllNodesWithTag("result_${entry.id}").fetchSemanticsNodes().isNotEmpty() }
     }

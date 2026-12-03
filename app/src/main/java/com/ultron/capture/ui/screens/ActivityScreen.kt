@@ -57,7 +57,7 @@ fun ActivityScreen(vm: UltronViewModel, nav: NavHostController) {
     val zone = remember { ZoneId.systemDefault() }
     val today = remember { LocalDate.now() }
 
-    val shown = remember(items, filter) { items.filter { filter.kinds == null || it.kind in filter.kinds } }
+    val shown = remember(items, filter) { val kinds = filter.kinds; items.filter { kinds == null || it.kind in kinds } }
     val grouped = remember(shown) { shown.groupBy { Instant.ofEpochMilli(it.at).atZone(zone).toLocalDate() } }
     val pending = remember(snap) { snap.entries.filter { it.entry.aiState == AiState.QUEUED || it.entry.aiState == AiState.PROCESSING } }
     val failed = remember(snap) { snap.entries.filter { it.entry.aiState == AiState.FAILED } }

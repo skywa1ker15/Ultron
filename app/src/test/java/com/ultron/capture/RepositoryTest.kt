@@ -46,6 +46,7 @@ class RepositoryTest {
     }
 
     @Test fun captureKeepsOriginalAndOrganisesOffline() {
+        env.container.settings.setAutoOrganize(false)
         val text = "Remember to renew the car insurance by 2026-12-20.\nThe current policy costs 640 per year and I think the excess is too high."
         val id = capture(text)
         val snap = env.awaitSnapshot { it.byId[id] != null }
@@ -251,6 +252,7 @@ class RepositoryTest {
     }
 
     @Test fun statsAreComputedFromData() {
+        env.container.settings.setAutoOrganize(false)
         capture("Need to call the dentist tomorrow.")
         capture("Rust ownership prevents data races at compile time.")
         val snap = env.awaitSnapshot { it.entries.size == 2 }

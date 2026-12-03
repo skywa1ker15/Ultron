@@ -57,6 +57,7 @@ class CaptureFlowUiTest {
     private fun waitForText(text: String) = waitFor { compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
 
     @Test fun captureFromHomeAppearsInHistoryAndCanBeApproved() {
+        env.container.settings.setAutoOrganize(false) // route the capture through the review inbox
         val note = "My laptop has an RTX 2050 graphics card with 4GB VRAM"
         compose.onNodeWithTag("capture_text").performTextInput(note)
         compose.onNodeWithTag("capture_submit").performClick()
@@ -82,13 +83,13 @@ class CaptureFlowUiTest {
         compose.onNodeWithTag("original_text").assertIsDisplayed()
 
         compose.runOnUiThread { scenario!!.onActivity { it.onBackPressedDispatcher.onBackPressed() } }
-        compose.onNodeWithTag("tab_search").performClick()
+        compose.onNodeWithTag("tab_knowledge").performClick()
         compose.onNodeWithTag("search_field").performTextInput("graphics card")
         waitFor { compose.onAllNodesWithTag("result_$id").fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test fun allTabsRender() {
-        listOf("vault" to "Knowledge Vault", "connections" to "Connections", "assistant" to "Assistant", "search" to "Search", "home" to "ULTRON").forEach { (tab, title) ->
+        listOf("knowledge" to "Knowledge", "activity" to "Activity", "visuals" to "Visuals", "settings" to "Settings", "home" to "ULTRON").forEach { (tab, title) ->
             compose.onNodeWithTag("tab_$tab").performClick()
             waitForText(title)
         }
